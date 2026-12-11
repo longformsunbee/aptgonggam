@@ -1,0 +1,196 @@
+---
+/* 이야기 상세: /story/?id=123 */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout title="이야기" noindex>
+  <div class="wrap narrow" data-story>
+    <p class="back"><a href="/stories/">← 이야기 목록</a></p>
+    <div data-body><div class="empty">불러오는 중…</div></div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, errText, type PostRow } from '../../lib/sb';
+  import { h, setMsg } from '../../lib/dom';
+  import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, timeAgo } from '../../lib/rules';
+  import { statusBadge, where, meter, authorName, emptyBox, notReadyBox } from '../../lib/ui';
+
+  interface CommentRow { id: number; kind: string; body: string; created_at: string; hidden: boolean; author_id: string; author: PostRow['author'] }
+
+  const box = document.querySelector<HTMLElement>('[data-body]')!;
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const here = `${location.pathname}${location.search}`;
+  const toLogin = () => { location.href = `/login/?next=${encodeURIComponent(here)}`; };
+
+  const timeline = (status: string) => {
+    const idx = STATUSES.findIndex((s) => s.v === status);
+    return h('ol', { class: 'steps', 'aria-label': '해결 단계' },
+      ...STATUSES.map((s, i) => h('li', { class: i < idx ? 'done' : i === idx ? 'now' : '', 'aria-current': i === idx ? 'step' : null }, s.label)));
+  };
+
+  const reportBtn = (type: 'post' | 'comment', targetId: number, user: unknown) =>
+    h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+      if (!user) return toLogin();
+      const reason = prompt('신고 사유를 적어 주세요. (예: 개인정보 노출, 욕설, 광고)');
+      if (reason == null) return;
+      const lenErr = checkLength('신고 사유', reason, LIMITS.report);
+      if (lenErr) return alert(lenErr);
+      const { error } = await sb().from('reports').insert({ target_type: type, target_id: targetId, reason: reason.trim() });
+      alert(error ? errText(error) : '신고를 받았어요. 운영진이 확인할게요.');
+    } }, '신고');
+
+  const render = async () => {
+    if (!READY) { box.replaceChildren(notReadyBox()); return; }
+    if (!Number.isInteger(id) || id <= 0) { box.replaceChildren(emptyBox('이야기를 찾을 수 없어요.', { href: '/stories/', label: '목록으로' })); return; }
+
+    const [user, me, th, postRes] = await Promise.all([
+      currentUser(), myProfile(), getThreshold(),
+      sb().from('posts').select(POST_COLS).eq('id', id).maybeSingle(),
+    ]);
+    const p = postRes.data as unknown as PostRow | null;
+    if (!p) { box.replaceChildren(emptyBox('이야기를 찾을 수 없어요. 삭제되었거나 숨김 처리된 글일 수 있어요.', { href: '/stories/', label: '목록으로' })); return; }
+    document.title = `${p.title} | 아파트공감`;
+
+    let mine = false;
+    if (user) {
+      const { data } = await sb().from('empathies').select('post_id').eq('post_id', id).maybeSingle();
+      mine = !!data;
+    }
+    const isAuthor = user?.id === p.author_id;
+    const isAdmin = me?.role === 'admin';
+
+    // 공감 버튼
+    let count = p.empathy_count;
+    const heartLbl = h('span', {}, '');
+    const heartBtn = h('button', { class: 'heart-btn', type: 'button', 'aria-pressed': String(mine) }, h('span', { 'aria-hidden': 'true' }, '♥'), heartLbl) as HTMLButtonElement;
+    const paint = () => { heartBtn.setAttribute('aria-pressed', String(mine)); heartLbl.textContent = `${mine ? '공감했어요' : '공감해요'} ${count}`; };
+    paint();
+    heartBtn.addEventListener('click', async () => {
+      if (!user) return toLogin();
+      heartBtn.disabled = true;
+      const { error } = mine
+        ? await sb().from('empathies').delete().eq('post_id', id)
+        : await sb().from('empathies').insert({ post_id: id });
+      if (!error) { mine = !mine; count += mine ? 1 : -1; paint(); }
+      else alert(errText(error));
+      heartBtn.disabled = false;
+    });
+
+    const art = h('article', { class: 'story' },
+      h('div', { class: 'top' }, statusBadge(p.status), h('span', { class: 'tag' }, labelOf(CATEGORIES, p.category)), h('span', { class: 'where' }, where(p))),
+      h('h1', {}, p.title),
+      h('p', { class: 'by' }, authorName(p), ' · ', timeAgo(p.created_at), p.hidden ? h('b', { class: 'hid' }, ' · 숨김 처리됨') : null),
+      timeline(p.status),
+      p.status === 'solved' && p.resolution ? h('section', { class: 'resolution' }, h('h2', {}, '이렇게 해결됐어요'), h('p', {}, p.resolution)) : null,
+      h('div', { class: 'text' }, p.body),
+      p.status === 'gathering' ? meter(count, th) : null,
+      p.status === 'solving' ? h('p', { class: 'notice' }, '공감이 충분히 모였어요. 운영진이 비슷한 사례와 전문가를 찾고 있어요. 경험이나 사례가 있다면 댓글로 나눠 주세요.') : null,
+      h('div', { class: 'acts' }, heartBtn,
+        h('button', { class: 'b sm', type: 'button', onclick: async () => {
+          const u = location.href;
+          if (navigator.share) { try { await navigator.share({ title: p.title, url: u }); } catch { /* 취소 */ } }
+          else { await navigator.clipboard.writeText(u); alert('주소를 복사했어요.'); }
+        } }, '공유'),
+        isAuthor && p.status === 'gathering' ? h('a', { class: 'b sm', href: `/write/?edit=${p.id}` }, '고치기') : null,
+        isAuthor && p.status === 'gathering' ? h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+          if (!confirm('이 이야기를 지울까요? 댓글과 공감도 함께 지워지고 되돌릴 수 없어요.')) return;
+          const { error } = await sb().from('posts').delete().eq('id', p.id);
+          if (error) alert(errText(error)); else location.href = '/me/';
+        } }, '지우기') : null,
+        isAdmin ? h('a', { class: 'b sm', href: `/admin/?post=${p.id}` }, '운영 관리') : null,
+        !isAuthor ? reportBtn('post', p.id, user) : null));
+
+    // 댓글
+    const listEl = h('ul', { class: 'comments' });
+    const loadComments = async () => {
+      const { data, error } = await sb().from('comments').select('id, kind, body, created_at, hidden, author_id, author:profiles!comments_author_id_fkey(nickname, role, expert_field)').eq('post_id', id).order('created_at');
+      if (error) { listEl.replaceChildren(h('li', { class: 'empty' }, '댓글을 불러오지 못했어요.')); return; }
+      const rows = (data ?? []) as unknown as CommentRow[];
+      // 전문가 답변을 맨 위에
+      rows.sort((a, b) => Number(b.kind === 'expert') - Number(a.kind === 'expert'));
+      listEl.replaceChildren(...(rows.length ? rows.map((c) => h('li', { class: `cmt k-${c.kind}` },
+        h('div', { class: 'ch' }, h('span', { class: 'kind' }, labelOf(COMMENT_KINDS, c.kind)), authorName(c as unknown as PostRow), h('span', { class: 'when' }, timeAgo(c.created_at)), c.hidden ? h('b', { class: 'hid' }, '숨김') : null),
+        h('p', {}, c.body),
+        h('div', { class: 'cacts' },
+          user?.id === c.author_id ? h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+            if (!confirm('댓글을 지울까요?')) return;
+            const { error: e } = await sb().from('comments').delete().eq('id', c.id);
+            if (e) alert(errText(e)); else loadComments();
+          } }, '지우기') : reportBtn('comment', c.id, user),
+          isAdmin ? h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+            const { error: e } = await sb().rpc('admin_set_hidden', { p_type: 'comment', p_id: c.id, p_hidden: !c.hidden });
+            if (e) alert(errText(e)); else loadComments();
+          } }, c.hidden ? '숨김 해제' : '숨기기') : null)))
+        : [h('li', { class: 'empty' }, '첫 댓글로 우리 단지 사례나 경험을 나눠 주세요.')]));
+    };
+
+    let form: HTMLElement;
+    if (!user) {
+      form = h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 8px' }, '로그인하면 사례와 경험을 나눌 수 있어요.'), h('button', { class: 'b pri sm', type: 'button', onclick: toLogin }, '카카오로 로그인'));
+    } else {
+      const kinds = COMMENT_KINDS.filter((k) => k.v !== 'expert' || me?.role === 'expert' || me?.role === 'admin');
+      const sel = h('select', { class: 'sel', 'aria-label': '댓글 종류' }, ...kinds.map((k) => h('option', { value: k.v }, k.label))) as HTMLSelectElement;
+      if (me?.role === 'expert') sel.value = 'expert';
+      const ta = h('textarea', { class: 'ta', rows: 4, maxlength: LIMITS.comment[1], placeholder: '우리 단지는 이렇게 해결했어요, 이런 경험이 있어요… (동·호수, 연락처는 쓰지 말아 주세요)' }) as HTMLTextAreaElement;
+      ta.style.minHeight = '110px';
+      const msg = h('p', { class: 'msg', hidden: true });
+      const send = h('button', { class: 'b pri', type: 'submit' }, '댓글 남기기') as HTMLButtonElement;
+      form = h('form', { class: 'cform' }, h('div', { class: 'row2' }, sel), ta, msg, h('div', {}, send));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = ta.value;
+        const err = checkLength('댓글', body, LIMITS.comment);
+        if (err) return setMsg(msg, err, 'err');
+        const pii = findPII(body);
+        if (pii.length && !confirm(`${pii.join(', ')}로 보이는 내용이 있어요. 그대로 올릴까요?`)) return;
+        send.disabled = true;
+        const { error } = await sb().from('comments').insert({ post_id: id, kind: sel.value, body: body.trim() });
+        send.disabled = false;
+        if (error) return setMsg(msg, errText(error), 'err');
+        ta.value = ''; setMsg(msg, '');
+        loadComments();
+      });
+    }
+
+    box.replaceChildren(art, h('section', { class: 'cmt-sec' }, h('h2', {}, '사례·경험 나누기'), form, listEl));
+    loadComments();
+  };
+  render().catch(() => box.replaceChildren(emptyBox('이야기를 불러오지 못했어요. 잠시 후 새로고침해 주세요.')));
+</script>
+
+<style is:global>
+  .back { margin: 20px 0 8px; }
+  .back a { color: var(--sub); text-decoration: none; }
+  .story { display: grid; gap: 14px; }
+  .story .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .story .where { color: var(--sub); font-size: .875rem; }
+  .story h1 { font-size: 1.75rem; margin: 0; }
+  .story .by { color: var(--sub); font-size: .875rem; margin: 0; }
+  .hid { color: var(--danger); }
+  .story .text { white-space: pre-wrap; font-size: 1.0625rem; line-height: 1.8; padding: 4px 0; }
+  .steps { display: flex; list-style: none; padding: 0; margin: 4px 0; gap: 4px; counter-reset: st; }
+  .steps li { flex: 1; text-align: center; padding: 8px 6px; font-size: .8125rem; font-weight: 700; color: var(--sub); background: var(--muted); }
+  .steps li:first-child { border-radius: 12px 0 0 12px; }
+  .steps li:last-child { border-radius: 0 12px 12px 0; }
+  .steps li.done { background: var(--priSoft); color: var(--pri); }
+  .steps li.now { background: var(--pri); color: var(--priInk); }
+  .resolution { padding: 18px 20px; border-radius: var(--radius); background: var(--okSoft); border: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); }
+  .resolution h2 { font-size: 1.0625rem; color: var(--ok); margin-bottom: 6px; }
+  .resolution p { margin: 0; white-space: pre-wrap; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 0; border-block: 1px solid var(--line); }
+  .heart-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--radius-pill); border: 2px solid var(--brand); background: var(--card); color: var(--pri); font: 700 1rem var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .heart-btn[aria-pressed="true"] { background: var(--brand); color: #fff; }
+  .heart-btn span:first-child { font-size: 1.2rem; }
+  .cmt-sec { margin-top: 32px; display: grid; gap: 14px; }
+  .cmt-sec h2 { font-size: 1.25rem; margin: 0; }
+  .cform { display: grid; gap: 10px; }
+  .comments { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 10px; }
+  .cmt { padding: 14px 16px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
+  .cmt.k-expert { border-color: var(--ok); background: var(--okSoft); }
+  .cmt .ch { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .875rem; }
+  .cmt .kind { font-weight: 700; color: var(--pri); }
+  .cmt.k-expert .kind { color: var(--ok); }
+  .cmt .when { color: var(--sub); }
+  .cmt p { white-space: pre-wrap; margin: 8px 0 4px; }
+  .cacts { display: flex; gap: 4px; justify-content: flex-end; }
+</style>

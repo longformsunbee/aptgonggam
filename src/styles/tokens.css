@@ -1,0 +1,53 @@
+/* 아파트공감 디자인 토큰
+   분위기: "따뜻한 이웃" (2026-12-10 대표님 선택)
+   크림 바탕 + 코랄 공감 + 금리노트 민트(해결됨). 글꼴·모서리·간격은 금리노트와 같다.
+   작은 글씨에 쓰는 색은 배경 대비 4.5 이상(WCAG AA).
+   --brand 는 장식·큰 면, 작은 글씨와 채움 버튼은 --pri. */
+:root {
+  color-scheme: light dark;
+
+  /* 바탕·글자 */
+  --bg:       light-dark(#fffbf5, #1a1512);
+  --card:     light-dark(#ffffff, #241d19);
+  --muted:    light-dark(#f8f1e7, #2b231e);
+  --ink:      light-dark(#2a211c, #f3ebe4);
+  --sub:      light-dark(#6b5d53, #b8aa9e);
+  --line:     light-dark(#efe5d8, #3a302a);
+
+  /* 주색 (코랄 = 공감) */
+  --brand:    light-dark(#e8573f, #ff8a73);
+  --pri:      light-dark(#b8402a, #ff8a73);   /* 흰 글자 5.6 */
+  --priInk:   light-dark(#ffffff, #1a0f0b);
+  --priSoft:  light-dark(#fdece6, #3d241c);
+
+  /* 해결됨 (금리노트 민트) */
+  --ok:       light-dark(#087f5b, #3dd3a3);
+  --okSoft:   light-dark(#eaf7f1, #17302a);
+
+  /* 함께 해결 중 (앰버) */
+  --acc:      light-dark(#ff9f1c, #ffb547);
+  --accStrong:light-dark(#a85800, #ffb547);
+  --accInk:   light-dark(#ffffff, #1f1300);
+  --accSoft:  light-dark(#fff2de, #3a2a12);
+
+  --warn:     light-dark(#9a4a00, #e3b341);
+  --danger:   light-dark(#b42318, #ff7b6e);
+
+  --footBg: #2a211c; --footInk: #d9cfc6; --footHead: #ffffff;
+
+  --shadow:     0 4px 16px rgb(60 35 20 / .07);
+  --shadow-top: 0 -4px 16px rgb(60 35 20 / .08);
+
+  --radius-sm: 10px; --radius: 16px; --radius-lg: 22px; --radius-pill: 999px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 72px;
+  --content: 1120px;
+  --narrow: 760px;
+  --header-h: 64px;
+  --tabbar-h: 64px;
+  --sticky-h: 72px;
+
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }

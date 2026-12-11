@@ -1,0 +1,87 @@
+---
+/* 내 정보: 별명·지역 바꾸기, 내 이야기, 전문가 신청 상태, 로그아웃 */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SIDO, LIMITS } from '../../lib/rules';
+---
+<BaseLayout title="내 정보" noindex>
+  <div class="wrap narrow">
+    <header class="page-head"><h1>내 정보</h1></header>
+    <div data-gate></div>
+    <div data-me hidden>
+      <form class="form card-box" data-prof novalidate>
+        <div class="field">
+          <label for="nick">별명</label>
+          <input class="in" id="nick" name="nickname" minlength={LIMITS.nickname[0]} maxlength={LIMITS.nickname[1]} />
+          <span class="hint">이야기와 댓글에 보이는 이름이에요. 실명은 쓰지 말아 주세요.</span>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="sido">사는 지역</label><select class="sel" id="sido" name="sido"><option value="">선택 안 함</option>{SIDO.map((s) => <option value={s}>{s}</option>)}</select></div>
+          <div class="field"><label for="sgg">시·군·구</label><input class="in" id="sgg" name="sigungu" maxlength="20" /></div>
+        </div>
+        <span class="hint">지역은 나만 보이고, 글 쓸 때 기본값으로 채워져요.</span>
+        <p class="msg" data-msg hidden></p>
+        <div class="btns"><button class="b pri" type="submit">저장</button><button class="b ghost" type="button" data-logout>로그아웃</button></div>
+      </form>
+      <h2 class="h2s">전문가 참여</h2>
+      <div data-app></div>
+      <h2 class="h2s">내가 쓴 이야기</h2>
+      <ul class="cards one" data-mine></ul>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, currentUser, myProfile, logout, errText, POST_COLS, getThreshold, type PostRow } from '../../lib/sb';
+  import { h, setMsg } from '../../lib/dom';
+  import { APP_STATUSES, LIMITS, checkLength, labelOf } from '../../lib/rules';
+  import { storyCard, emptyBox, emptyItem, notReadyBox } from '../../lib/ui';
+
+  const gate = document.querySelector<HTMLElement>('[data-gate]')!;
+  (async () => {
+    if (!READY) { gate.append(notReadyBox()); return; }
+    const user = await currentUser();
+    if (!user) { location.replace('/login/?next=/me/'); return; }
+    const me = await myProfile();
+    if (!me) { gate.append(emptyBox('내 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')); return; }
+    document.querySelector<HTMLElement>('[data-me]')!.hidden = false;
+
+    const form = document.querySelector<HTMLFormElement>('[data-prof]')!;
+    const msg = document.querySelector<HTMLElement>('[data-msg]');
+    (form.elements.namedItem('nickname') as HTMLInputElement).value = me.nickname;
+    (form.elements.namedItem('sido') as HTMLSelectElement).value = me.sido ?? '';
+    (form.elements.namedItem('sigungu') as HTMLInputElement).value = me.sigungu ?? '';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const nickname = String(fd.get('nickname') ?? '').trim();
+      const err = checkLength('별명', nickname, LIMITS.nickname);
+      if (err) return setMsg(msg, err, 'err');
+      const { error } = await sb().from('profiles').update({ nickname, sido: String(fd.get('sido')) || null, sigungu: String(fd.get('sigungu')).trim() || null }).eq('id', user.id);
+      setMsg(msg, error ? errText(error) : '저장했어요.', error ? 'err' : 'ok');
+    });
+    document.querySelector('[data-logout]')?.addEventListener('click', async () => { await logout(); location.href = '/'; });
+
+    // 전문가 신청 상태
+    const appBox = document.querySelector<HTMLElement>('[data-app]')!;
+    if (me.role === 'expert') appBox.append(h('p', { class: 'notice info' }, `검증 전문가로 활동 중이에요. (${me.expert_field ?? ''}) 댓글에서 ‘전문가 답변’을 쓸 수 있어요.`));
+    else if (me.role === 'admin') appBox.append(h('p', { class: 'notice info' }, '운영진 계정이에요. ', h('a', { href: '/admin/' }, '운영 화면으로 가기')));
+    else {
+      const { data: apps } = await sb().from('expert_applications').select('field, status, admin_note, created_at').order('created_at', { ascending: false }).limit(1);
+      const a = apps?.[0];
+      appBox.append(a ? h('p', { class: 'notice info' }, `${a.field} 분야 신청: ${labelOf(APP_STATUSES, a.status)}`, a.admin_note ? ` · 운영진 메모: ${a.admin_note}` : '', a.status === 'rejected' ? h('span', {}, ' · ', h('a', { href: '/expert/' }, '다시 신청')) : null)
+        : h('p', { class: 'notice info' }, '전문 분야가 있다면 ', h('a', { href: '/expert/' }, '전문가로 참여'), '해 주세요.'));
+    }
+
+    // 내 이야기
+    const th = await getThreshold();
+    const { data } = await sb().from('posts').select(POST_COLS).eq('author_id', user.id).order('created_at', { ascending: false }).limit(50);
+    const rows = (data ?? []) as unknown as PostRow[];
+    document.querySelector<HTMLElement>('[data-mine]')!.replaceChildren(...(rows.length ? rows.map((r) => storyCard(r, th)) : [emptyItem('아직 쓴 이야기가 없어요.', { href: '/write/', label: '이야기 쓰기' })]));
+  })();
+</script>
+
+<style>
+  .card-box { padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .btns { display: flex; gap: 8px; }
+  .h2s { font-size: 1.25rem; margin: 32px 0 12px; }
+</style>

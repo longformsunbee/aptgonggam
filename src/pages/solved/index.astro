@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import StoryList from '../../components/StoryList.astro';
+---
+<BaseLayout title="해결된 이야기">
+  <div class="wrap">
+    <header class="page-head"><h1>해결된 이야기</h1><p>공감을 모아 함께 풀어 낸 이야기예요. 비슷한 고민이 있다면 해결 요약을 먼저 확인해 보세요.</p></header>
+    <StoryList fixedStatus="solved" />
+  </div>
+</BaseLayout>

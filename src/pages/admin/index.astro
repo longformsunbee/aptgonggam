@@ -1,0 +1,167 @@
+---
+/* 운영진 화면. 권한은 DB 함수(admin_*)가 다시 확인하므로, 이 화면이 열려도 운영진이 아니면 아무것도 바뀌지 않는다. */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout title="운영" noindex>
+  <div class="wrap">
+    <header class="page-head"><h1>운영진 화면</h1><p>해결 단계 관리 · 신고 처리 · 전문가 검증 · 공감 기준</p></header>
+    <div data-gate></div>
+    <div data-admin hidden>
+      <nav class="filters" role="tablist" aria-label="운영 메뉴">
+        <a href="#posts" data-tab="posts">해결 단계</a>
+        <a href="#reports" data-tab="reports">신고</a>
+        <a href="#experts" data-tab="experts">전문가 신청</a>
+        <a href="#settings" data-tab="settings">설정</a>
+      </nav>
+      <section data-pane="posts"></section>
+      <section data-pane="reports" hidden></section>
+      <section data-pane="experts" hidden></section>
+      <section data-pane="settings" hidden></section>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, myProfile, errText, POST_COLS, getThreshold, type PostRow } from '../../lib/sb';
+  import { h } from '../../lib/dom';
+  import { STATUSES, APP_STATUSES, CATEGORIES, labelOf, canAdminMove, timeAgo, type Status } from '../../lib/rules';
+  import { statusBadge, where, notReadyBox, emptyBox } from '../../lib/ui';
+
+  const gate = document.querySelector<HTMLElement>('[data-gate]')!;
+  const pane = (k: string) => document.querySelector<HTMLElement>(`[data-pane="${k}"]`)!;
+  const ok = (e: unknown) => { if (e) { alert(errText(e as { message?: string })); return false; } return true; };
+
+  const showTab = (k: string) => {
+    document.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== k; });
+    document.querySelectorAll<HTMLElement>('[data-tab]').forEach((a) => a.setAttribute('aria-current', String(a.dataset.tab === k)));
+  };
+
+  // ── 해결 단계 ──
+  const postsPane = async (focus: number | null) => {
+    const el = pane('posts');
+    const filter = h('select', { class: 'sel', 'aria-label': '단계' }, h('option', { value: 'solving' }, '함께 해결 중'), h('option', { value: 'gathering' }, '공감 모으는 중'), h('option', { value: 'solved' }, '해결됨'), h('option', { value: 'hidden' }, '숨김 글')) as HTMLSelectElement;
+    const list = h('div', { class: 'alist' });
+    const load = async () => {
+      let q = sb().from('posts').select(POST_COLS);
+      if (focus) q = q.eq('id', focus);
+      else if (filter.value === 'hidden') q = q.eq('hidden', true);
+      else q = q.eq('status', filter.value).eq('hidden', false);
+      const { data, error } = await q.order('empathy_count', { ascending: false }).order('created_at', { ascending: false }).limit(100);
+      if (!ok(error)) return;
+      const rows = (data ?? []) as unknown as PostRow[];
+      list.replaceChildren(...(rows.length ? rows.map(postRow) : [emptyBox('해당하는 글이 없어요.')]));
+    };
+    const postRow = (p: PostRow) => {
+      const sel = h('select', { class: 'sel' }, ...STATUSES.map((s) => h('option', { value: s.v }, s.label))) as HTMLSelectElement;
+      sel.value = p.status;
+      const res = h('textarea', { class: 'ta', rows: 3, placeholder: '해결 요약 (해결됨으로 바꿀 때 10자 이상). 예: 관리사무소와 시공사 협의로 6월 방수 공사 완료. 장기수선충당금 사용.' }) as HTMLTextAreaElement;
+      res.style.minHeight = '80px';
+      res.value = p.resolution ?? '';
+      return h('article', { class: 'arow' },
+        h('div', { class: 'top' }, statusBadge(p.status), h('span', { class: 'tag' }, labelOf(CATEGORIES, p.category)), h('span', { class: 'where' }, where(p)), h('span', { class: 'where' }, `♥ ${p.empathy_count} · 댓글 ${p.comment_count} · ${timeAgo(p.created_at)}`), p.hidden ? h('b', { class: 'hid' }, '숨김') : null),
+        h('a', { href: `/story/?id=${p.id}`, target: '_blank' }, h('b', {}, p.title)),
+        h('div', { class: 'ctl' }, sel, res,
+          h('div', { class: 'btns' },
+            h('button', { class: 'b pri sm', type: 'button', onclick: async () => {
+              const why = canAdminMove(p.status, sel.value as Status, res.value);
+              if (why && !(why.startsWith('같은') && res.value !== (p.resolution ?? ''))) return alert(why);
+              const { error } = await sb().rpc('admin_set_status', { p_post: p.id, p_status: sel.value, p_resolution: res.value });
+              if (ok(error)) load();
+            } }, '단계·요약 저장'),
+            h('button', { class: 'b sm', type: 'button', onclick: async () => {
+              if (!p.hidden && !confirm('이 글을 숨길까요? 글쓴이와 운영진만 볼 수 있게 돼요.')) return;
+              const { error } = await sb().rpc('admin_set_hidden', { p_type: 'post', p_id: p.id, p_hidden: !p.hidden });
+              if (ok(error)) load();
+            } }, p.hidden ? '숨김 해제' : '숨기기'))));
+    };
+    filter.addEventListener('change', () => { focus = null; load(); });
+    el.replaceChildren(h('div', { class: 'filters' }, filter, focus ? h('a', { href: '/admin/' }, '전체 보기') : null), list);
+    await load();
+  };
+
+  // ── 신고 ──
+  const reportsPane = async () => {
+    const el = pane('reports');
+    const { data, error } = await sb().rpc('admin_reports');
+    if (!ok(error)) return;
+    const rows = (data ?? []) as { id: number; target_type: string; target_id: number; reason: string; status: string; created_at: string; post_id: number | null; preview: string | null; hidden: boolean | null }[];
+    el.replaceChildren(...(rows.length ? rows.map((r) => h('article', { class: `arow${r.status === 'done' ? ' done' : ''}` },
+      h('div', { class: 'top' }, h('b', {}, r.status === 'open' ? '처리 대기' : '처리함'), h('span', { class: 'where' }, `${r.target_type === 'post' ? '글' : '댓글'} · ${timeAgo(r.created_at)}`), r.hidden ? h('b', { class: 'hid' }, '숨김 중') : null),
+      h('p', { style: 'margin:0' }, '사유: ', r.reason),
+      h('p', { class: 'muted', style: 'margin:0' }, '대상: ', r.preview ?? '(지워진 글)', ' ', r.post_id ? h('a', { href: `/story/?id=${r.post_id}`, target: '_blank' }, '열기') : null),
+      h('div', { class: 'btns' },
+        r.preview != null ? h('button', { class: 'b sm', type: 'button', onclick: async () => {
+          const { error: e } = await sb().rpc('admin_set_hidden', { p_type: r.target_type, p_id: r.target_id, p_hidden: !r.hidden });
+          if (ok(e)) reportsPane();
+        } }, r.hidden ? '숨김 해제' : '대상 숨기기') : null,
+        r.status === 'open' ? h('button', { class: 'b pri sm', type: 'button', onclick: async () => {
+          const { error: e } = await sb().rpc('admin_resolve_report', { p_id: r.id });
+          if (ok(e)) reportsPane();
+        } }, '처리 완료') : null)))
+      : [emptyBox('들어온 신고가 없어요.')]));
+  };
+
+  // ── 전문가 신청 ──
+  const expertsPane = async () => {
+    const el = pane('experts');
+    const { data, error } = await sb().from('expert_applications').select('id, user_id, field, career, qualification, contact, status, admin_note, created_at, applicant:profiles!expert_applications_user_id_fkey(nickname)').order('created_at', { ascending: false }).limit(200);
+    if (!ok(error)) return;
+    type App = { id: number; field: string; career: string; qualification: string; contact: string; status: string; admin_note: string | null; created_at: string; applicant: { nickname: string } | null };
+    const rows = (data ?? []) as unknown as App[];
+    el.replaceChildren(h('p', { class: 'notice info small' }, '승인 전에 자격증·등록번호·경력을 공식 조회 사이트나 서류로 직접 확인해 주세요. 연락처는 검증 용도로만 써요.'),
+      ...(rows.length ? rows.map((a) => {
+        const note = h('input', { class: 'in', placeholder: '운영진 메모 (신청자에게 보여요)', value: a.admin_note ?? '' }) as HTMLInputElement;
+        const act = (st: string, label: string, cls = 'b sm') => h('button', { class: cls, type: 'button', onclick: async () => {
+          if (st === 'approved' && !confirm(`${a.applicant?.nickname ?? ''}님을 ${a.field} 검증 전문가로 승인할까요?`)) return;
+          const { error: e } = await sb().rpc('admin_review_expert', { p_id: a.id, p_status: st, p_note: note.value });
+          if (ok(e)) expertsPane();
+        } }, label);
+        return h('article', { class: 'arow' },
+          h('div', { class: 'top' }, h('b', {}, labelOf(APP_STATUSES, a.status)), h('span', {}, a.applicant?.nickname ?? ''), h('span', { class: 'where' }, `${a.field} · ${timeAgo(a.created_at)}`)),
+          h('dl', { class: 'dl' }, h('dt', {}, '경력'), h('dd', {}, a.career), h('dt', {}, '자격'), h('dd', {}, a.qualification), h('dt', {}, '연락'), h('dd', {}, a.contact)),
+          note,
+          h('div', { class: 'btns' }, act('reviewing', '검토 중으로'), act('approved', '승인', 'b pri sm'), act('rejected', '반려')));
+      }) : [emptyBox('전문가 신청이 아직 없어요.')]));
+  };
+
+  // ── 설정 ──
+  const settingsPane = async () => {
+    const el = pane('settings');
+    const th = await getThreshold();
+    const inp = h('input', { class: 'in', type: 'number', min: 1, max: 10000, value: th, style: 'max-width:140px' }) as HTMLInputElement;
+    el.replaceChildren(h('div', { class: 'field' }, h('label', {}, '공감 기준 (이 수만큼 모이면 ‘함께 해결 중’으로 자동 이동)'), h('div', { class: 'btns' }, inp,
+      h('button', { class: 'b pri sm', type: 'button', onclick: async () => {
+        const { error } = await sb().rpc('admin_set_threshold', { p_value: Number(inp.value) });
+        if (ok(error)) alert('저장했어요. 이미 기준을 넘은 글은 다음 공감 때 반영돼요.');
+      } }, '저장'))));
+  };
+
+  (async () => {
+    if (!READY) { gate.append(notReadyBox()); return; }
+    const me = await myProfile();
+    if (!me) { location.replace('/login/?next=/admin/'); return; }
+    if (me.role !== 'admin') { gate.append(emptyBox('운영진만 볼 수 있는 화면이에요.')); return; }
+    document.querySelector<HTMLElement>('[data-admin]')!.hidden = false;
+    const focus = Number(new URLSearchParams(location.search).get('post')) || null;
+    const loaders: Record<string, () => Promise<void>> = { posts: () => postsPane(focus), reports: reportsPane, experts: expertsPane, settings: settingsPane };
+    const go = (k: string) => { const key = k in loaders ? k : 'posts'; showTab(key); loaders[key]().catch(() => alert('불러오지 못했어요.')); };
+    window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+    go(location.hash.slice(1) || 'posts');
+  })();
+</script>
+
+<style is:global>
+  .alist, [data-pane] { display: grid; gap: 10px; }
+  .arow { display: grid; gap: 8px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .arow.done { opacity: .65; }
+  .arow .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .arow .where { color: var(--sub); font-size: .8125rem; }
+  .arow .ctl { display: grid; gap: 8px; grid-template-columns: 200px 1fr; align-items: start; }
+  .arow .ctl .btns { grid-column: 1 / -1; }
+  @media (max-width: 700px) { .arow .ctl { grid-template-columns: 1fr; } }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .hid { color: var(--danger); }
+  .dl { display: grid; grid-template-columns: 48px 1fr; gap: 4px 10px; margin: 0; font-size: .9375rem; }
+  .dl dt { font-weight: 700; color: var(--sub); }
+  .dl dd { margin: 0; white-space: pre-wrap; }
+</style>

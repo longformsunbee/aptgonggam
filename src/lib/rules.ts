@@ -1,0 +1,126 @@
+// 아파트공감 규칙 모음. 화면과 테스트가 함께 쓴다.
+// DB 쪽 규칙(supabase/schema.sql)과 값이 같아야 한다: 분류·상태·글자 수·공감 기준.
+
+export const CATEGORIES = [
+  { v: 'worry', label: '고민', desc: '우리 아파트에 이런 고민이 있어요' },
+  { v: 'incident', label: '있었던 일', desc: '우리 아파트에 이런 일이 있었어요' },
+  { v: 'story', label: '사연', desc: '우리 아파트의 이런 사연을 들어 주세요' },
+  { v: 'request', label: '해결요청', desc: '이것 좀 같이 해결해 주세요' },
+] as const;
+export type Category = (typeof CATEGORIES)[number]['v'];
+
+export const STATUSES = [
+  { v: 'gathering', label: '공감 모으는 중', tone: 'pri' },
+  { v: 'solving', label: '함께 해결 중', tone: 'acc' },
+  { v: 'solved', label: '해결됨', tone: 'ok' },
+] as const;
+export type Status = (typeof STATUSES)[number]['v'];
+
+export const COMMENT_KINDS = [
+  { v: 'case', label: '우리 단지 사례' },
+  { v: 'experience', label: '겪어 본 경험' },
+  { v: 'opinion', label: '의견' },
+  { v: 'expert', label: '전문가 답변' },
+] as const;
+export type CommentKind = (typeof COMMENT_KINDS)[number]['v'];
+
+export const EXPERT_FIELDS = [
+  '법률(변호사·법무사)', '주택관리(관리사무소·주택관리사)', '하자·시공', '누수·설비', '전기·소방',
+  '세무·회계', '금융·대출', '부동산 중개', '층간소음·분쟁 조정', '조경·청소·경비', '기타',
+] as const;
+
+export const APP_STATUSES = [
+  { v: 'received', label: '접수' },
+  { v: 'reviewing', label: '검토 중' },
+  { v: 'approved', label: '승인' },
+  { v: 'rejected', label: '반려' },
+] as const;
+export type AppStatus = (typeof APP_STATUSES)[number]['v'];
+
+export const SIDO = [
+  '서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기',
+  '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주',
+] as const;
+
+/** 공감 기준 기본값. 실제 값은 DB settings(empathy_threshold)를 따른다. */
+export const DEFAULT_THRESHOLD = 30;
+
+export const LIMITS = {
+  title: [4, 80],
+  body: [10, 5000],
+  apt: [0, 40],
+  comment: [2, 2000],
+  nickname: [2, 16],
+  report: [2, 300],
+} as const;
+
+export const labelOf = <T extends { v: string; label: string }>(list: readonly T[], v: string | null | undefined): string =>
+  list.find((x) => x.v === v)?.label ?? '';
+
+/** 공감 수에 따른 자동 상태. 운영진이 정한 상태(solving·solved)는 되돌리지 않는다. */
+export const autoStatus = (current: Status, empathy: number, threshold = DEFAULT_THRESHOLD): Status =>
+  current === 'gathering' && empathy >= threshold ? 'solving' : current;
+
+/** 공감 진행률(0~100, 정수) */
+export const progress = (empathy: number, threshold = DEFAULT_THRESHOLD): number =>
+  threshold <= 0 ? 100 : Math.max(0, Math.min(100, Math.floor((empathy / threshold) * 100)));
+
+/** 운영진이 바꿀 수 있는 상태 이동. 해결됨은 요약이 있어야 한다. */
+export const canAdminMove = (from: Status, to: Status, resolution: string): string | null => {
+  if (from === to) return '같은 단계예요.';
+  if (to === 'solved' && resolution.trim().length < 10) return '해결 요약을 10자 이상 적어 주세요.';
+  return null;
+};
+
+/** 글자 수 확인. 문제가 없으면 null */
+export const checkLength = (label: string, s: string, [min, max]: readonly [number, number]): string | null => {
+  const n = s.trim().length;
+  if (n < min) return `${label}을(를) ${min}자 이상 적어 주세요.`;
+  if (n > max) return `${label}은(는) ${max}자까지 쓸 수 있어요. (지금 ${n}자)`;
+  return null;
+};
+
+/** 개인정보로 보이는 내용 찾기. 막지는 않고 글쓴이에게 알린다. */
+const PII: { re: RegExp; label: string }[] = [
+  { re: /\d{6}\s*-\s*[1-4]\d{6}/, label: '주민등록번호' },
+  { re: /01[016789][\s.-]?\d{3,4}[\s.-]?\d{4}/, label: '휴대전화 번호' },
+  { re: /0\d{1,2}[\s.-]\d{3,4}[\s.-]\d{4}/, label: '전화번호' },
+  { re: /\d{2,4}\s*동\s*\d{1,4}\s*호/, label: '동·호수' },
+  { re: /[\w.+-]+@[\w-]+\.[\w.]+/, label: '이메일 주소' },
+  { re: /\d{2,6}-\d{2,6}-\d{2,8}/, label: '계좌번호' },
+];
+export const findPII = (s: string): string[] => [...new Set(PII.filter((p) => p.re.test(s)).map((p) => p.label))];
+
+/** 운영 문구 금지어(과장·보장 표현). 사이트가 직접 쓰는 문구에만 적용한다. */
+export const BANNED = ['최저', '최고', '최다', 'No.1', '100%', '무조건', '보장'] as const;
+export const findBanned = (s: string): string[] => BANNED.filter((w) => s.includes(w));
+
+/** '3분 전', '2일 전', 오래되면 날짜 */
+export const timeAgo = (iso: string, now: Date = new Date()): string => {
+  const t = new Date(iso);
+  const sec = Math.floor((now.getTime() - t.getTime()) / 1000);
+  if (sec < 60) return '방금';
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}일 전`;
+  const k = new Date(t.getTime() + 9 * 3600 * 1000); // KST
+  return `${k.getUTCFullYear()}.${String(k.getUTCMonth() + 1).padStart(2, '0')}.${String(k.getUTCDate()).padStart(2, '0')}`;
+};
+
+/** 로그인 뒤 돌아갈 주소: 사이트 안 경로만 허용(외부 주소로 보내지 않는다) */
+export const safeNext = (next: string | null | undefined): string =>
+  next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/';
+
+/** 목록 필터 쿼리 정리 */
+export const parseFilters = (q: URLSearchParams) => {
+  const cat = q.get('cat');
+  const status = q.get('status');
+  const sido = q.get('sido');
+  const sort = q.get('sort');
+  return {
+    cat: CATEGORIES.some((c) => c.v === cat) ? (cat as Category) : null,
+    status: STATUSES.some((s) => s.v === status) ? (status as Status) : null,
+    sido: SIDO.includes(sido as (typeof SIDO)[number]) ? sido : null,
+    sort: sort === 'empathy' ? ('empathy' as const) : ('new' as const),
+  };
+};

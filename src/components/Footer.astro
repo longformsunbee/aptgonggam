@@ -1,0 +1,35 @@
+---
+import { url, GEUMRINOTE } from '../lib/nav';
+import { BUSINESS } from '../lib/business';
+---
+<footer class="ft">
+  <div class="wrap grid">
+    <b class="brand">아파트공감</b>
+    <p>아파트공감은 입주민이 직접 쓴 이야기를 모으는 커뮤니티입니다. 글과 댓글은 작성자의 의견이며, 전문가 답변도 일반적인 안내입니다. 구체적인 법률·세무·시공 판단은 해당 전문가와 직접 상담해 주세요.</p>
+    <p class="family">같은 운영자의 서비스: <a href={GEUMRINOTE}>금리노트 — 아파트 대출 금리 비교</a></p>
+    <dl class="biz">
+      {BUSINESS.map((b) => <div><dt>{b.k}</dt><dd class:list={{ num: 'num' in b }}>{b.v}</dd></div>)}
+    </dl>
+    <ul class="links">
+      <li><a href={url('about/')}>아파트공감 소개</a></li>
+      <li><a href={url('rules/')}>운영 원칙</a></li>
+      <li><a href={url('privacy/')}><b>개인정보처리방침</b></a></li>
+      <li><a href={url('terms/')}>이용약관</a></li>
+    </ul>
+    <small>© 2026 아파트공감</small>
+  </div>
+</footer>
+
+<style>
+  .ft { background: var(--footBg); color: var(--footInk); padding: 40px 0 48px; font-size: .8125rem; margin-top: 48px; }
+  .grid { display: grid; gap: 10px; }
+  .brand { color: var(--footHead); font-size: 1.0625rem; }
+  p { margin: 0; max-width: 72ch; }
+  .family a { color: var(--footHead); }
+  .biz { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; max-width: 80ch; }
+  .biz div { display: flex; gap: 6px; }
+  .biz dt { color: var(--footHead); font-weight: 700; }
+  .biz dd { margin: 0; }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; margin: 4px 0 0; padding: 0; }
+  .links a { color: var(--footHead); display: inline-flex; min-height: 44px; align-items: center; }
+</style>

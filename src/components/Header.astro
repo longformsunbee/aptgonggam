@@ -1,0 +1,54 @@
+---
+/* 헤더: 로고 · 메뉴 · (로그인/내 정보) · 이야기 쓰기. 모바일은 로고 + 로그인 + 쓰기만 보이고 메뉴는 하단 탭바. */
+import Button from './Button.astro';
+import { url, isCurrent, MAIN_NAV } from '../lib/nav';
+const path = Astro.url.pathname;
+const cur = (href: string) => (isCurrent(path, href) ? 'page' : undefined);
+---
+<header class="hd" data-hd>
+  <div class="wrap row">
+    <a class="logo" href={url('')}>
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 20.5s-7-4.3-7-9.4A3.9 3.9 0 0 1 12 8.7a3.9 3.9 0 0 1 7 2.4c0 5.1-7 9.4-7 9.4z"/></svg></span>아파트공감
+    </a>
+    <nav class="main" aria-label="주 메뉴">
+      <ul>{MAIN_NAV.map((i) => <li><a href={url(i.href)} aria-current={cur(i.href)}>{i.label}</a></li>)}</ul>
+    </nav>
+    <div class="side">
+      <a class="who" href={url('login/')} data-who>로그인</a>
+      <Button href={url('write/')} variant="pri" size="sm">이야기 쓰기</Button>
+    </div>
+  </div>
+</header>
+
+<script>
+  import { READY, myProfile } from '../lib/sb';
+  const h = document.querySelector('[data-hd]');
+  const onScroll = () => h?.toggleAttribute('data-scrolled', window.scrollY > 0);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  // 로그인 상태면 '로그인' 대신 닉네임을 보여 준다.
+  if (READY) {
+    myProfile().then((p) => {
+      const a = document.querySelector<HTMLAnchorElement>('[data-who]');
+      if (!a || !p) return;
+      a.textContent = p.role === 'admin' ? `${p.nickname} · 운영` : p.nickname;
+      a.href = p.role === 'admin' ? '/admin/' : '/me/';
+    }).catch(() => {});
+  }
+</script>
+
+<style>
+  .hd { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid transparent; }
+  .hd[data-scrolled] { border-bottom-color: var(--line); }
+  .row { display: flex; align-items: center; gap: 28px; min-height: var(--header-h); }
+  .logo { display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap; font-weight: 900; font-size: 1.25rem; color: var(--ink); text-decoration: none; }
+  .mark { width: 1.875rem; height: 1.875rem; border-radius: 9px; background: var(--brand); color: #fff; display: grid; place-items: center; }
+  .main ul { display: flex; gap: 20px; list-style: none; margin: 0; padding: 0; }
+  .main a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 500; white-space: nowrap; }
+  .main a:hover { color: var(--pri); }
+  .main a[aria-current="page"] { color: var(--pri); font-weight: 700; box-shadow: inset 0 -2px 0 var(--pri); }
+  .side { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .who { color: var(--sub); text-decoration: none; font-size: .9375rem; font-weight: 500; min-height: 44px; display: inline-flex; align-items: center; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who:hover { color: var(--pri); }
+  @media (max-width: 900px) { .main { display: none; } .row { gap: 12px; } }
+</style>

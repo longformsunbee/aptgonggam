@@ -1,0 +1,107 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Button from '../components/Button.astro';
+import { CATEGORIES } from '../lib/rules';
+import { url } from '../lib/nav';
+---
+<BaseLayout title="아파트공감">
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">아파트 입주민 공감 커뮤니티</p>
+      <h1>우리 아파트 이야기,<br />공감을 모으면 해결이 시작돼요</h1>
+      <p class="lead">고민·일·사연을 편하게 적어 주세요. 공감이 모이면 다른 단지의 사례와 운영진이 검증한 전문가가 함께 끝까지 풀어 갑니다.</p>
+      <div class="cta">
+        <Button href={url('write/')} variant="pri" size="lg">우리 아파트 이야기 쓰기</Button>
+        <Button href={url('stories/')} size="lg">이야기 둘러보기</Button>
+      </div>
+      <ul class="cats">
+        {CATEGORIES.map((c) => <li><a href={url(`stories/?cat=${c.v}`)}><b>{c.label}</b><span>{c.desc}</span></a></li>)}
+      </ul>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div id="ready-note"></div>
+    <div class="sec-title"><h2>지금 공감이 모이는 이야기</h2><a href={url('stories/?status=gathering&sort=empathy')}>더 보기</a></div>
+    <ul class="cards" data-list="gathering"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+
+    <div class="sec-title"><h2>함께 해결 중</h2><a href={url('stories/?status=solving')}>더 보기</a></div>
+    <ul class="cards" data-list="solving"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+
+    <div class="sec-title"><h2>최근 해결된 이야기</h2><a href={url('solved/')}>더 보기</a></div>
+    <ul class="cards" data-list="solved"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+
+    <section class="how" aria-labelledby="how-t">
+      <h2 id="how-t">이렇게 해결해요</h2>
+      <ol>
+        <li><b>1. 이야기 쓰기</b><span>우리 아파트의 고민·일·사연을 편하게 적어요. 동·호수나 실명은 쓰지 않아도 돼요.</span></li>
+        <li><b>2. 공감 모으기</b><span>같은 일을 겪는 입주민이 공감을 눌러요. 목표만큼 모이면 ‘함께 해결 중’이 돼요.</span></li>
+        <li><b>3. 사례·전문가 연결</b><span>다른 단지의 해결 사례와, 운영진이 자격과 경력을 확인한 전문가의 답변을 이어 드려요.</span></li>
+        <li><b>4. 해결됨</b><span>어떻게 풀렸는지 요약해 남겨요. 비슷한 고민을 가진 다른 아파트에 도움이 돼요.</span></li>
+      </ol>
+    </section>
+
+    <section class="expert-band">
+      <div>
+        <h2>이 분야라면 제가 도울 수 있어요</h2>
+        <p>변호사·주택관리사·하자 진단·설비·세무 전문가라면 전문가로 참여해 주세요. 운영진이 자격과 경력을 확인한 뒤 배지를 드려요.</p>
+      </div>
+      <Button href={url('expert/')} variant="pri">전문가 참여 신청</Button>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, POST_COLS, getThreshold, type PostRow } from '../lib/sb';
+  import { storyCard, emptyBox, emptyItem, notReadyBox } from '../lib/ui';
+
+  const lists = {
+    gathering: { order: 'empathy_count', empty: '아직 이야기가 없어요. 첫 이야기를 남겨 주세요.' },
+    solving: { order: 'empathy_count', empty: '공감 목표를 넘은 이야기가 여기에 모여요.' },
+    solved: { order: 'solved_at', empty: '해결된 이야기가 여기에 쌓여요.' },
+  } as const;
+
+  const fill = (el: HTMLElement, rows: PostRow[], th: number, empty: string) => {
+    el.replaceChildren(...(rows.length ? rows.map((r) => storyCard(r, th)) : [emptyItem(empty, { href: '/write/', label: '이야기 쓰기' })]));
+  };
+
+  (async () => {
+    const els = document.querySelectorAll<HTMLElement>('[data-list]');
+    if (!READY) {
+      document.getElementById('ready-note')?.append(notReadyBox());
+      els.forEach((el) => el.replaceChildren(emptyItem('오픈하면 이곳에 입주민 이야기가 보여요.')));
+      return;
+    }
+    const th = await getThreshold();
+    await Promise.all([...els].map(async (el) => {
+      const key = el.dataset.list as keyof typeof lists;
+      const { data, error } = await sb().from('posts').select(POST_COLS).eq('hidden', false).eq('status', key)
+        .order(lists[key].order, { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(6);
+      if (error) { el.replaceChildren(emptyItem('이야기를 불러오지 못했어요. 잠시 후 새로고침해 주세요.')); return; }
+      fill(el, (data ?? []) as unknown as PostRow[], th, lists[key].empty);
+    }));
+  })();
+</script>
+
+<style>
+  .hero { padding-block: 44px 28px; background: linear-gradient(180deg, var(--priSoft), var(--bg)); }
+  .eyebrow { color: var(--pri); font-weight: 700; margin: 0 0 8px; }
+  .lead { color: var(--sub); font-size: 1.0625rem; max-width: 44ch; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 28px; }
+  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; padding: 0; margin: 0; }
+  .cats a { display: grid; gap: 2px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; height: 100%; }
+  .cats a:hover { border-color: var(--brand); }
+  .cats b { color: var(--pri); }
+  .cats span { font-size: .875rem; color: var(--sub); }
+  @media (max-width: 760px) { .cats { grid-template-columns: 1fr 1fr; } }
+  #ready-note { margin-top: 24px; }
+  .how { margin-top: 56px; }
+  .how ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .how li { display: grid; gap: 6px; align-content: start; padding: 18px; background: var(--muted); border-radius: var(--radius); }
+  .how span { color: var(--sub); font-size: .9375rem; }
+  @media (max-width: 900px) { .how ol { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .how ol { grid-template-columns: 1fr; } }
+  .expert-band { margin-top: 40px; display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 24px; border-radius: var(--radius-lg); background: var(--okSoft); }
+  .expert-band h2 { font-size: 1.25rem; margin-bottom: 4px; }
+  .expert-band p { margin: 0; color: var(--sub); max-width: 60ch; }
+</style>

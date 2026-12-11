@@ -1,0 +1,97 @@
+---
+/* 전문가 참여: 소개 + 신청서. 운영진이 자격·경력을 확인한 뒤 승인한다. */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { EXPERT_FIELDS } from '../../lib/rules';
+---
+<BaseLayout title="전문가 참여" description="아파트 입주민의 고민을 함께 해결할 전문가를 찾습니다. 운영진이 자격과 경력을 확인한 뒤 검증 전문가 배지를 드립니다.">
+  <div class="wrap narrow">
+    <header class="page-head">
+      <h1>전문가로 참여해 주세요</h1>
+      <p>공감이 모인 아파트 고민에 전문가의 한마디가 큰 힘이 돼요.</p>
+    </header>
+
+    <section class="steps3">
+      <div><b>1. 신청</b><span>분야, 경력, 자격을 적어 주세요.</span></div>
+      <div><b>2. 운영진 확인</b><span>자격증·등록번호·경력을 운영진이 직접 확인해요. 필요하면 연락드려요.</span></div>
+      <div><b>3. 검증 전문가 배지</b><span>승인되면 ‘✓ 검증 전문가’ 배지와 함께 전문가 답변을 쓸 수 있어요.</span></div>
+    </section>
+
+    <p class="notice info small">전문가 답변은 일반적인 안내로 보여 드려요. 이 사이트를 통해 수임·계약을 권유하거나 비용을 받는 활동은 운영 원칙에 따라 제한될 수 있어요. 개별 상담 연결 방식은 운영진이 따로 안내해요.</p>
+
+    <h2 class="h2s">신청서</h2>
+    <div data-gate></div>
+    <form class="form" data-form hidden novalidate>
+      <div class="field">
+        <label for="field">전문 분야</label>
+        <select class="sel" id="field" name="field" required>
+          <option value="">선택해 주세요</option>
+          {EXPERT_FIELDS.map((f) => <option value={f}>{f}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="career">경력</label>
+        <textarea class="ta" id="career" name="career" maxlength="1000" style="min-height:120px" placeholder="예: 공동주택 하자 진단 12년, 아파트 단지 누수 진단 다수"></textarea>
+      </div>
+      <div class="field">
+        <label for="qual">자격·등록 정보</label>
+        <input class="in" id="qual" name="qualification" maxlength="500" placeholder="예: 주택관리사, 변호사 등록번호 확인 가능, 건축시공기술사" />
+        <span class="hint">확인 자료는 운영진이 연락드릴 때 따로 받아요. 여기에 자격증 사진이나 주민번호는 올리지 마세요.</span>
+      </div>
+      <div class="field">
+        <label for="contact">연락 방법</label>
+        <input class="in" id="contact" name="contact" maxlength="100" placeholder="이메일 또는 휴대전화 (운영진만 봐요)" />
+      </div>
+      <label class="agree"><input type="checkbox" name="agreed" /> 검증을 위해 위 정보를 운영진이 보관·확인하는 데 동의해요. (<a href="/privacy/">개인정보처리방침</a>)</label>
+      <p class="msg" data-msg hidden></p>
+      <div><button class="b pri" type="submit" data-submit>신청하기</button></div>
+    </form>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, currentUser, myProfile, loginKakao, errText } from '../../lib/sb';
+  import { h, setMsg } from '../../lib/dom';
+  import { checkLength } from '../../lib/rules';
+  import { notReadyBox } from '../../lib/ui';
+
+  const gate = document.querySelector<HTMLElement>('[data-gate]')!;
+  const form = document.querySelector<HTMLFormElement>('[data-form]')!;
+  const msg = document.querySelector<HTMLElement>('[data-msg]');
+
+  (async () => {
+    if (!READY) { gate.append(notReadyBox()); return; }
+    if (!(await currentUser())) {
+      gate.append(h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 10px' }, '신청은 로그인 후에 할 수 있어요.'), h('button', { class: 'b pri', type: 'button', onclick: () => loginKakao('/expert/') }, '카카오로 시작하기')));
+      return;
+    }
+    const me = await myProfile();
+    if (me?.role === 'expert' || me?.role === 'admin') { gate.append(h('p', { class: 'notice info' }, '이미 검증 전문가(또는 운영진)로 활동 중이에요.')); return; }
+    const { data } = await sb().from('expert_applications').select('status').in('status', ['received', 'reviewing']).limit(1);
+    if (data?.length) { gate.append(h('p', { class: 'notice info' }, '신청서를 이미 받았어요. 운영진이 확인 중이에요. 진행 상태는 ', h('a', { href: '/me/' }, '내 정보'), '에서 볼 수 있어요.')); return; }
+    form.hidden = false;
+  })();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const v = (k: string) => String(fd.get(k) ?? '').trim();
+    const row = { field: v('field'), career: v('career'), qualification: v('qualification'), contact: v('contact'), agreed: fd.get('agreed') === 'on' };
+    const err = (!row.field && '전문 분야를 골라 주세요.') || checkLength('경력', row.career, [10, 1000]) || checkLength('자격·등록 정보', row.qualification, [2, 500])
+      || checkLength('연락 방법', row.contact, [5, 100]) || (!row.agreed && '정보 보관·확인에 동의해 주세요.');
+    if (err) return setMsg(msg, err, 'err');
+    const { error } = await sb().from('expert_applications').insert(row);
+    if (error) return setMsg(msg, errText(error), 'err');
+    form.hidden = true;
+    gate.replaceChildren(h('p', { class: 'notice' }, '신청서를 받았어요. 운영진이 확인한 뒤 연락드릴게요. 진행 상태는 ', h('a', { href: '/me/' }, '내 정보'), '에서 볼 수 있어요.'));
+  });
+</script>
+
+<style>
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0; }
+  .steps3 div { display: grid; gap: 4px; padding: 16px; border-radius: var(--radius); background: var(--okSoft); }
+  .steps3 span { color: var(--sub); font-size: .9375rem; }
+  @media (max-width: 640px) { .steps3 { grid-template-columns: 1fr; } }
+  .h2s { font-size: 1.25rem; margin: 28px 0 12px; }
+  .agree { display: flex; gap: 8px; align-items: flex-start; font-size: .9375rem; }
+  .agree input { margin-top: 5px; width: 18px; height: 18px; }
+</style>

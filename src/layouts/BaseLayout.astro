@@ -1,0 +1,44 @@
+---
+import '../styles/global.css';
+import '../styles/app.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import MobileTabBar from '../components/MobileTabBar.astro';
+import { url, SITE_NAME } from '../lib/nav';
+
+interface Props { title: string; description?: string; noindex?: boolean; narrow?: boolean }
+const { title, description = '우리 아파트의 고민·일·사연을 편하게 쓰고, 공감을 모아 다른 단지 사례와 검증된 전문가와 함께 끝까지 해결하는 입주민 공감 커뮤니티.', noindex = false } = Astro.props;
+const fullTitle = title === SITE_NAME ? title : `${title} | ${SITE_NAME}`;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const FONT = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap';
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fffbf5" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1512" />
+    <link rel="icon" type="image/svg+xml" href={url('favicon.svg')} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href={FONT} media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href={FONT} /></noscript>
+  </head>
+  <body>
+    <a class="skip" href="#main">본문 바로가기</a>
+    <Header />
+    <main id="main" tabindex="-1"><slot /></main>
+    <Footer />
+    <MobileTabBar />
+  </body>
+</html>

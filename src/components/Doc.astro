@@ -1,0 +1,19 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+interface Props { title: string; updated?: string; draft?: boolean }
+const { title, updated, draft = false } = Astro.props;
+---
+<BaseLayout title={title}>
+  <article class="wrap narrow doc">
+    <header class="page-head"><h1>{title}</h1>{updated && <p class="caption">최종 수정 {updated}</p>}</header>
+    {draft && <p class="notice">[운영자 확인 필요] 이 문서는 초안이에요. 공개 전에 운영자가 내용을 확인해야 해요.</p>}
+    <slot />
+  </article>
+</BaseLayout>
+<style is:global>
+  .doc h2 { font-size: 1.25rem; margin-top: 32px; }
+  .doc li { margin-bottom: 6px; }
+  .doc table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+  .doc th, .doc td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  .doc th { background: var(--muted); }
+</style>

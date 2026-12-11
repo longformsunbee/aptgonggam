@@ -1,0 +1,116 @@
+---
+/* 이야기 쓰기 / 고치기(?edit=id). 로그인 필요. */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
+---
+<BaseLayout title="이야기 쓰기" noindex>
+  <div class="wrap narrow">
+    <header class="page-head"><h1 data-h>우리 아파트 이야기 쓰기</h1><p>편하게 적어 주세요. 공감이 모이면 함께 해결을 시작해요.</p></header>
+    <div data-gate></div>
+    <form class="form" data-form hidden novalidate>
+      <fieldset class="field" style="border:0;padding:0;margin:0">
+        <legend class="lb" style="margin-bottom:6px">어떤 이야기인가요?</legend>
+        <div class="chips">
+          {CATEGORIES.map((c, i) => <label><input type="radio" name="category" value={c.v} checked={i === 0} /><span>{c.label}</span></label>)}
+        </div>
+        <span class="hint" data-cat-desc>{CATEGORIES[0].desc}</span>
+      </fieldset>
+      <div class="field">
+        <label for="title">제목</label>
+        <input class="in" id="title" name="title" maxlength={LIMITS.title[1]} placeholder="예: 지하주차장 누수, 3년째 그대로예요" required />
+      </div>
+      <div class="field">
+        <label for="body">내용</label>
+        <textarea class="ta" id="body" name="body" maxlength={LIMITS.body[1]} required placeholder="언제부터, 어떤 일이 있었는지, 관리사무소나 입주자대표회의에는 어떻게 이야기했는지 적어 주시면 다른 입주민과 전문가가 돕기 쉬워요."></textarea>
+        <div class="count" data-count>0 / {LIMITS.body[1]}</div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="sido">지역(시·도)</label>
+          <select class="sel" id="sido" name="sido"><option value="">선택 안 함</option>{SIDO.map((s) => <option value={s}>{s}</option>)}</select>
+        </div>
+        <div class="field">
+          <label for="sigungu">시·군·구</label>
+          <input class="in" id="sigungu" name="sigungu" maxlength="20" placeholder="예: 부평구" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="apt">아파트 이름 <span class="hint">(선택)</span></label>
+        <input class="in" id="apt" name="apt_name" maxlength={LIMITS.apt[1]} placeholder="밝히고 싶지 않으면 비워 두세요" />
+      </div>
+      <p class="notice info small">동·호수, 실명, 전화번호, 특정인을 알아볼 수 있는 내용은 쓰지 말아 주세요. 다른 사람을 비방하는 글은 운영 원칙에 따라 숨겨질 수 있어요.</p>
+      <p class="msg" data-msg hidden></p>
+      <div><button class="b pri" type="submit" data-submit style="min-height:52px;padding:0 28px">이야기 올리기</button></div>
+    </form>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, currentUser, myProfile, errText, loginKakao } from '../../lib/sb';
+  import { h, setMsg } from '../../lib/dom';
+  import { CATEGORIES, LIMITS, checkLength, findPII } from '../../lib/rules';
+  import { notReadyBox } from '../../lib/ui';
+
+  const gate = document.querySelector<HTMLElement>('[data-gate]')!;
+  const form = document.querySelector<HTMLFormElement>('[data-form]')!;
+  const msg = document.querySelector<HTMLElement>('[data-msg]')!;
+  const submit = document.querySelector<HTMLButtonElement>('[data-submit]')!;
+  const editId = Number(new URLSearchParams(location.search).get('edit')) || null;
+  const el = <T extends HTMLElement>(n: string) => form.elements.namedItem(n) as unknown as T;
+
+  const body = el<HTMLTextAreaElement>('body');
+  const counter = document.querySelector<HTMLElement>('[data-count]')!;
+  body.addEventListener('input', () => { counter.textContent = `${body.value.length} / ${LIMITS.body[1]}`; });
+  form.querySelectorAll<HTMLInputElement>('input[name=category]').forEach((r) => r.addEventListener('change', () => {
+    document.querySelector('[data-cat-desc]')!.textContent = CATEGORIES.find((c) => c.v === r.value)?.desc ?? '';
+  }));
+
+  (async () => {
+    if (!READY) { gate.append(notReadyBox()); return; }
+    const user = await currentUser();
+    if (!user) {
+      gate.append(h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 10px' }, '이야기를 쓰려면 로그인이 필요해요. 카카오로 간편하게 시작하세요.'),
+        h('button', { class: 'b pri', type: 'button', onclick: () => loginKakao(location.pathname + location.search) }, '카카오로 시작하기')));
+      return;
+    }
+    if (editId) {
+      const { data } = await sb().from('posts').select('category, title, body, apt_name, sido, sigungu, status, author_id').eq('id', editId).maybeSingle();
+      if (!data || data.author_id !== user.id || data.status !== 'gathering') {
+        gate.append(h('div', { class: 'empty' }, '고칠 수 없는 이야기예요. 공감 모으는 중인 내 글만 고칠 수 있어요.'));
+        return;
+      }
+      document.querySelector('[data-h]')!.textContent = '이야기 고치기';
+      submit.textContent = '고친 내용 저장';
+      (form.querySelector(`input[name=category][value=${data.category}]`) as HTMLInputElement | null)?.click();
+      el<HTMLInputElement>('title').value = data.title;
+      body.value = data.body;
+      el<HTMLInputElement>('apt_name').value = data.apt_name ?? '';
+      el<HTMLSelectElement>('sido').value = data.sido ?? '';
+      el<HTMLInputElement>('sigungu').value = data.sigungu ?? '';
+      body.dispatchEvent(new Event('input'));
+    } else {
+      const me = await myProfile();
+      if (me?.sido) el<HTMLSelectElement>('sido').value = me.sido;
+      if (me?.sigungu) el<HTMLInputElement>('sigungu').value = me.sigungu;
+    }
+    form.hidden = false;
+  })();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const v = (k: string) => String(fd.get(k) ?? '').trim();
+    const row = { category: v('category'), title: v('title'), body: v('body'), apt_name: v('apt_name') || null, sido: v('sido') || null, sigungu: v('sigungu') || null };
+    const err = checkLength('제목', row.title, LIMITS.title) ?? checkLength('내용', row.body, LIMITS.body);
+    if (err) return setMsg(msg, err, 'err');
+    const pii = findPII(`${row.title}\n${row.body}\n${row.apt_name ?? ''}`);
+    if (pii.length && !confirm(`${pii.join(', ')}(으)로 보이는 내용이 있어요. 다른 사람이 볼 수 있으니 지우는 것을 권해요.\n그대로 올릴까요?`)) return;
+    submit.disabled = true;
+    const res = editId
+      ? await sb().from('posts').update(row).eq('id', editId).select('id').single()
+      : await sb().from('posts').insert(row).select('id').single();
+    submit.disabled = false;
+    if (res.error) return setMsg(msg, errText(res.error), 'err');
+    location.href = `/story/?id=${res.data.id}`;
+  });
+</script>

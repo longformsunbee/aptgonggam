@@ -1,0 +1,345 @@
+-- 아파트공감 데이터베이스 (Supabase SQL Editor 에 통째로 붙여 넣고 Run)
+-- 여러 번 실행해도 되도록 if not exists / or replace 를 썼다.
+-- 값(분류·상태·글자 수·공감 기준)은 src/lib/rules.ts 와 같아야 한다.
+--
+-- 권한 원칙
+--  * 읽기: 누구나 (숨김 글·댓글 제외). 내 공감 기록·신고·전문가 신청은 본인과 운영진만.
+--  * 쓰기: 로그인한 사람만, 자기 이름으로만.
+--  * 상태 변경·숨김·전문가 승인·신고 처리: 운영진(admin)만, 아래 admin_* 함수로만.
+--  * 회원 역할(role)은 본인이 바꿀 수 없다.
+
+-- ───────── 회원 ─────────
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  nickname text not null check (char_length(nickname) between 2 and 16),
+  role text not null default 'member' check (role in ('member', 'expert', 'admin')),
+  expert_field text,
+  sido text,
+  sigungu text check (sigungu is null or char_length(sigungu) <= 20),
+  created_at timestamptz not null default now()
+);
+
+-- 가입하면 닉네임 '입주민1234' 로 프로필을 만든다(카카오 닉네임·이메일은 쓰지 않는다).
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, nickname)
+  values (new.id, '입주민' || lpad((floor(random() * 10000))::int::text, 4, '0'))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')
+$$;
+create or replace function public.is_expert() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role in ('expert', 'admin'))
+$$;
+
+-- ───────── 설정 ─────────
+create table if not exists public.settings (
+  key text primary key,
+  value int not null
+);
+insert into public.settings (key, value) values ('empathy_threshold', 30) on conflict (key) do nothing;
+
+-- ───────── 이야기 ─────────
+create table if not exists public.posts (
+  id bigint generated always as identity primary key,
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  category text not null check (category in ('worry', 'incident', 'story', 'request')),
+  title text not null check (char_length(btrim(title)) between 4 and 80),
+  body text not null check (char_length(btrim(body)) between 10 and 5000),
+  apt_name text check (apt_name is null or char_length(apt_name) <= 40),
+  sido text,
+  sigungu text check (sigungu is null or char_length(sigungu) <= 20),
+  status text not null default 'gathering' check (status in ('gathering', 'solving', 'solved')),
+  resolution text check (resolution is null or char_length(resolution) <= 3000),
+  hidden boolean not null default false,
+  empathy_count int not null default 0,
+  comment_count int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  solved_at timestamptz
+);
+create index if not exists posts_list_idx on public.posts (hidden, created_at desc);
+create index if not exists posts_empathy_idx on public.posts (hidden, empathy_count desc);
+create index if not exists posts_status_idx on public.posts (status, hidden);
+
+-- ───────── 공감 (1인 1회) ─────────
+create table if not exists public.empathies (
+  post_id bigint not null references public.posts (id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+-- ───────── 댓글 ─────────
+create table if not exists public.comments (
+  id bigint generated always as identity primary key,
+  post_id bigint not null references public.posts (id) on delete cascade,
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  kind text not null default 'opinion' check (kind in ('case', 'experience', 'opinion', 'expert')),
+  body text not null check (char_length(btrim(body)) between 2 and 2000),
+  hidden boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists comments_post_idx on public.comments (post_id, created_at);
+
+-- ───────── 전문가 신청 ─────────
+create table if not exists public.expert_applications (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  field text not null check (char_length(field) between 2 and 40),
+  career text not null check (char_length(btrim(career)) between 10 and 1000),
+  qualification text not null check (char_length(btrim(qualification)) between 2 and 500),
+  contact text not null check (char_length(btrim(contact)) between 5 and 100),
+  agreed boolean not null check (agreed),
+  status text not null default 'received' check (status in ('received', 'reviewing', 'approved', 'rejected')),
+  admin_note text,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+
+-- ───────── 신고 ─────────
+create table if not exists public.reports (
+  id bigint generated always as identity primary key,
+  reporter_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  target_type text not null check (target_type in ('post', 'comment')),
+  target_id bigint not null,
+  reason text not null check (char_length(btrim(reason)) between 2 and 300),
+  status text not null default 'open' check (status in ('open', 'done')),
+  created_at timestamptz not null default now(),
+  unique (reporter_id, target_type, target_id)
+);
+
+-- ───────── 집계·자동 상태 (트리거) ─────────
+create or replace function public.on_empathy_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pid bigint; th int;
+begin
+  pid := coalesce(new.post_id, old.post_id);
+  select value into th from settings where key = 'empathy_threshold';
+  update posts p set
+    empathy_count = (select count(*) from empathies e where e.post_id = pid),
+    status = case when p.status = 'gathering'
+                   and (select count(*) from empathies e where e.post_id = pid) >= coalesce(th, 30)
+                  then 'solving' else p.status end
+  where p.id = pid;
+  return null;
+end $$;
+drop trigger if exists empathy_count_trg on public.empathies;
+create trigger empathy_count_trg after insert or delete on public.empathies
+  for each row execute function public.on_empathy_change();
+
+create or replace function public.on_comment_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pid bigint;
+begin
+  pid := coalesce(new.post_id, old.post_id);
+  update posts set comment_count = (select count(*) from comments c where c.post_id = pid and not c.hidden) where id = pid;
+  return null;
+end $$;
+drop trigger if exists comment_count_trg on public.comments;
+create trigger comment_count_trg after insert or delete or update of hidden on public.comments
+  for each row execute function public.on_comment_change();
+
+create or replace function public.touch_post() returns trigger
+language plpgsql as $$
+begin new.updated_at := now(); return new; end $$;
+drop trigger if exists posts_touch on public.posts;
+create trigger posts_touch before update of title, body, apt_name, sido, sigungu, category on public.posts
+  for each row execute function public.touch_post();
+
+-- 전문가 답변은 전문가·운영진만
+create or replace function public.check_comment_kind() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind = 'expert' and not public.is_expert() then
+    raise exception '전문가 답변은 운영진 검증을 마친 전문가만 쓸 수 있어요.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists comment_kind_trg on public.comments;
+create trigger comment_kind_trg before insert or update of kind on public.comments
+  for each row execute function public.check_comment_kind();
+
+-- ───────── 행 수준 보안 (RLS) ─────────
+alter table public.profiles enable row level security;
+alter table public.settings enable row level security;
+alter table public.posts enable row level security;
+alter table public.empathies enable row level security;
+alter table public.comments enable row level security;
+alter table public.expert_applications enable row level security;
+alter table public.reports enable row level security;
+
+-- 표 전체 권한을 거두고 필요한 칸만 다시 준다(칸 단위 권한).
+revoke all on public.profiles, public.settings, public.posts, public.empathies, public.comments,
+  public.expert_applications, public.reports from anon, authenticated;
+
+-- profiles: 닉네임·역할·전문 분야만 공개. 지역은 본인만(my_profile 함수).
+grant select (id, nickname, role, expert_field) on public.profiles to anon, authenticated;
+grant update (nickname, sido, sigungu) on public.profiles to authenticated;
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select using (true);
+drop policy if exists profiles_update_own on public.profiles;
+create policy profiles_update_own on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+grant select on public.settings to anon, authenticated;
+drop policy if exists settings_read on public.settings;
+create policy settings_read on public.settings for select using (true);
+
+-- posts
+grant select on public.posts to anon, authenticated;
+grant insert (category, title, body, apt_name, sido, sigungu) on public.posts to authenticated;
+grant update (category, title, body, apt_name, sido, sigungu) on public.posts to authenticated;
+grant delete on public.posts to authenticated;
+drop policy if exists posts_read on public.posts;
+create policy posts_read on public.posts for select
+  using (not hidden or author_id = auth.uid() or public.is_admin());
+drop policy if exists posts_insert on public.posts;
+create policy posts_insert on public.posts for insert to authenticated
+  with check (author_id = auth.uid());
+drop policy if exists posts_update_own on public.posts;
+create policy posts_update_own on public.posts for update to authenticated
+  using (author_id = auth.uid() and status = 'gathering') with check (author_id = auth.uid());
+drop policy if exists posts_delete_own on public.posts;
+create policy posts_delete_own on public.posts for delete to authenticated
+  using (author_id = auth.uid() and status = 'gathering');
+
+-- empathies: 내 공감만 보이고, 내 이름으로만 누르고 취소
+grant select, insert, delete on public.empathies to authenticated;
+drop policy if exists empathies_read_own on public.empathies;
+create policy empathies_read_own on public.empathies for select to authenticated using (user_id = auth.uid());
+drop policy if exists empathies_insert_own on public.empathies;
+create policy empathies_insert_own on public.empathies for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.posts p where p.id = post_id and not p.hidden));
+drop policy if exists empathies_delete_own on public.empathies;
+create policy empathies_delete_own on public.empathies for delete to authenticated using (user_id = auth.uid());
+
+-- comments
+grant select on public.comments to anon, authenticated;
+grant insert (post_id, kind, body) on public.comments to authenticated;
+grant delete on public.comments to authenticated;
+drop policy if exists comments_read on public.comments;
+create policy comments_read on public.comments for select
+  using (not hidden or author_id = auth.uid() or public.is_admin());
+drop policy if exists comments_insert on public.comments;
+create policy comments_insert on public.comments for insert to authenticated
+  with check (author_id = auth.uid() and exists (select 1 from public.posts p where p.id = post_id and not p.hidden));
+drop policy if exists comments_delete_own on public.comments;
+create policy comments_delete_own on public.comments for delete to authenticated using (author_id = auth.uid());
+
+-- expert_applications: 본인·운영진만 보기, 본인만 신청
+grant select on public.expert_applications to authenticated;
+grant insert (field, career, qualification, contact, agreed) on public.expert_applications to authenticated;
+drop policy if exists apps_read on public.expert_applications;
+create policy apps_read on public.expert_applications for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists apps_insert on public.expert_applications;
+create policy apps_insert on public.expert_applications for insert to authenticated
+  with check (user_id = auth.uid() and not exists (
+    select 1 from public.expert_applications a where a.user_id = auth.uid() and a.status in ('received', 'reviewing')));
+
+-- reports: 신고는 누구나(로그인), 보기는 운영진만
+grant insert (target_type, target_id, reason) on public.reports to authenticated;
+grant select on public.reports to authenticated;
+drop policy if exists reports_insert on public.reports;
+create policy reports_insert on public.reports for insert to authenticated with check (reporter_id = auth.uid());
+drop policy if exists reports_read on public.reports;
+create policy reports_read on public.reports for select to authenticated using (public.is_admin());
+
+-- ───────── 본인 정보 ─────────
+create or replace function public.my_profile()
+returns table (id uuid, nickname text, role text, expert_field text, sido text, sigungu text)
+language sql stable security definer set search_path = public as $$
+  select id, nickname, role, expert_field, sido, sigungu from profiles where id = auth.uid()
+$$;
+
+-- ───────── 운영진 함수 ─────────
+create or replace function public.admin_set_status(p_post bigint, p_status text, p_resolution text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_status not in ('gathering', 'solving', 'solved') then raise exception '알 수 없는 단계예요.'; end if;
+  if p_status = 'solved' and char_length(btrim(coalesce(p_resolution, ''))) < 10 then
+    raise exception '해결 요약을 10자 이상 적어 주세요.';
+  end if;
+  update posts set status = p_status,
+    resolution = nullif(btrim(coalesce(p_resolution, '')), ''),
+    solved_at = case when p_status = 'solved' then coalesce(solved_at, now()) else null end
+  where id = p_post;
+end $$;
+
+create or replace function public.admin_set_hidden(p_type text, p_id bigint, p_hidden boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_type = 'post' then update posts set hidden = p_hidden where id = p_id;
+  elsif p_type = 'comment' then update comments set hidden = p_hidden where id = p_id;
+  else raise exception '알 수 없는 대상이에요.'; end if;
+end $$;
+
+create or replace function public.admin_resolve_report(p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  update reports set status = 'done' where id = p_id;
+end $$;
+
+create or replace function public.admin_review_expert(p_id bigint, p_status text, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare a record;
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_status not in ('reviewing', 'approved', 'rejected') then raise exception '알 수 없는 처리예요.'; end if;
+  update expert_applications set status = p_status, admin_note = nullif(btrim(coalesce(p_note, '')), ''), reviewed_at = now()
+    where id = p_id returning * into a;
+  if a.id is null then raise exception '신청서를 찾을 수 없어요.'; end if;
+  if p_status = 'approved' then
+    update profiles set role = case when role = 'admin' then 'admin' else 'expert' end, expert_field = a.field where id = a.user_id;
+  elsif p_status = 'rejected' then
+    update profiles set role = 'member', expert_field = null where id = a.user_id and role = 'expert';
+  end if;
+end $$;
+
+create or replace function public.admin_set_threshold(p_value int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_value < 1 or p_value > 10000 then raise exception '1~10000 사이로 정해 주세요.'; end if;
+  update settings set value = p_value where key = 'empathy_threshold';
+end $$;
+
+-- 운영진 화면용: 신고 목록에 대상 글 제목·댓글 내용을 붙여 준다.
+create or replace function public.admin_reports()
+returns table (id bigint, target_type text, target_id bigint, reason text, status text, created_at timestamptz,
+               post_id bigint, preview text, hidden boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  return query
+  select r.id, r.target_type, r.target_id, r.reason, r.status, r.created_at,
+         coalesce(p.id, c.post_id), left(coalesce(p.title, c.body), 80), coalesce(p.hidden, c.hidden)
+  from reports r
+  left join posts p on r.target_type = 'post' and p.id = r.target_id
+  left join comments c on r.target_type = 'comment' and c.id = r.target_id
+  order by (r.status = 'open') desc, r.created_at desc
+  limit 200;
+end $$;
+
+-- 함수 실행 권한
+revoke execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.my_profile from public, anon;
+grant execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.my_profile to authenticated;
+grant execute on function public.is_admin, public.is_expert to anon, authenticated;
+
+-- ───────── 첫 운영진 지정 (대표님이 카카오로 한 번 로그인한 뒤, 아래 한 줄의 닉네임을 바꿔 실행) ─────────
+-- update public.profiles set role = 'admin' where nickname = '입주민0000';
