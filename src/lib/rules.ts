@@ -141,6 +141,70 @@ export function shareExcerpt(body: string, max = 90): string {
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
 }
 
+/* ───────── 금리노트 연결(같은 운영자). 개인정보는 주고받지 않고 공개 값만 쓴다. ───────── */
+export const SITE_URL = 'https://gonggam.bankapt.co.kr';
+export const GEUMRI_URL = 'https://rate.bankapt.co.kr';
+/** 금리노트로 가는 주소에 어디서 왔는지(utm) 붙이기 */
+export const geumriLink = (path: string, medium: string): string =>
+  `${GEUMRI_URL}${path.startsWith('/') ? path : '/' + path}?utm_source=gonggam&utm_medium=${encodeURIComponent(medium)}`;
+
+/** 이야기 제목·본문에 대출 관련 말이 있으면 금리노트 계산기 카드 1장(앞쪽 규칙이 우선) */
+export const LOAN_TOPICS = [
+  { re: /재건축|재개발|이주비/, path: '/redev/', label: '재건축·재개발 이주비 대출, 내 조건으로 계산해 보기' },
+  { re: /중도금|청약|분양/, path: '/apply/', label: '중도금·분양 대출, 내 조건으로 계산해 보기' },
+  { re: /대환|갈아타/, path: '/tools/refinance/', label: '대출 갈아타기, 줄어드는 이자 계산해 보기' },
+  { re: /전세/, path: '/jeonse/', label: '전세대출 금리, 은행별로 비교해 보기' },
+  { re: /잔금|주담대|주택\s?담보/, path: '/loans/balance/', label: '잔금대출 금리, 내 조건으로 계산해 보기' },
+  { re: /대출/, path: '/tools/payment/', label: '대출 월 상환액, 내 조건으로 계산해 보기' },
+] as const;
+export function loanTopic(text: string): { href: string; label: string } | null {
+  const t = LOAN_TOPICS.find((x) => x.re.test(text));
+  return t ? { href: geumriLink(t.path, 'story_card'), label: t.label } : null;
+}
+
+/** 금리노트 첫 화면 카드가 읽는 공개 피드(/feed/hot.json). 숨김 아닌 이야기만, 공감 많은 순 6개. */
+export type HotRow = { id: number; title: string; category: string; status: string; empathy_count: number };
+export function buildHotFeed(rows: HotRow[], now: Date = new Date()) {
+  return {
+    updatedAt: now.toISOString(),
+    stories: [...rows]
+      .sort((a, b) => (b.empathy_count | 0) - (a.empathy_count | 0) || b.id - a.id)
+      .slice(0, 6)
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        category: labelOf(CATEGORIES, r.category),
+        status: r.status,
+        empathy: Math.max(0, Math.trunc(r.empathy_count || 0)),
+        url: `${SITE_URL}/story/?id=${r.id}`,
+      })),
+  };
+}
+
+/** 금리노트 공개 지표(feed/indicators.json) 검사. 이상하면 null → 숫자 없이 링크만 보여 준다. */
+export type Indicator = { id: string; name: string; value: number; change: number; label: string };
+export function parseIndicators(j: unknown): { url: string; items: Indicator[] } | null {
+  if (!j || typeof j !== 'object') return null;
+  const o = j as { url?: unknown; items?: unknown };
+  if (!Array.isArray(o.items)) return null;
+  const items = o.items
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    .filter((x) => typeof x.name === 'string' && typeof x.value === 'number' && Number.isFinite(x.value))
+    .slice(0, 3)
+    .map((x) => ({
+      id: String(x.id ?? ''),
+      name: String(x.name).slice(0, 20),
+      value: x.value as number,
+      change: typeof x.change === 'number' && Number.isFinite(x.change) ? x.change : 0,
+      label: typeof x.label === 'string' ? x.label.slice(0, 20) : '',
+    }));
+  if (!items.length) return null;
+  const url = typeof o.url === 'string' && o.url.startsWith(GEUMRI_URL + '/') ? o.url : `${GEUMRI_URL}/rates/indicators/`;
+  return { url, items };
+}
+export const fmtRate = (v: number): string => `${v.toFixed(2)}%`;
+export const fmtChange = (c: number): string => (c > 0 ? `▲${c.toFixed(2)}` : c < 0 ? `▼${Math.abs(c).toFixed(2)}` : '변동 없음');
+
 /** 신고가 이만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다(DB settings.report_hide_threshold 기본값과 같다). */
 export const REPORT_HIDE_THRESHOLD = 3;
 /** 운영진이 줄 수 있는 글쓰기 정지 기간(일). 0 = 정지 풀기 */

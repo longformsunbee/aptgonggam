@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt, loanTopic, LOAN_TOPICS, buildHotFeed, parseIndicators, fmtRate, fmtChange, geumriLink, BANNED } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -96,6 +96,41 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     };
     expect(arr('profanity_words')).toEqual([...PROFANITY]);
     expect(arr('profanity_allow')).toEqual([...PROFANITY_ALLOW]);
+  });
+  it('금리노트 계산기 카드 연결', () => {
+    expect(loanTopic('재건축 이주비 대출이 걱정이에요')?.href).toBe('https://rate.bankapt.co.kr/redev/?utm_source=gonggam&utm_medium=story_card');
+    expect(loanTopic('중도금 대출 어떻게 하나요')?.href).toContain('/apply/');
+    expect(loanTopic('대환하면 이자가 줄까요')?.href).toContain('/tools/refinance/');
+    expect(loanTopic('전세 만기가 다가와요')?.href).toContain('/jeonse/');
+    expect(loanTopic('잔금 치를 때 주담대')?.href).toContain('/loans/balance/');
+    expect(loanTopic('대출 이자 때문에')?.href).toContain('/tools/payment/');
+    expect(loanTopic('엘리베이터 소음이 심해요')).toBeNull();
+    for (const t of LOAN_TOPICS) expect(BANNED.filter((w) => t.label.includes(w))).toEqual([]);
+    expect(geumriLink('/', 'menu')).toBe('https://rate.bankapt.co.kr/?utm_source=gonggam&utm_medium=menu');
+  });
+  it('금리노트용 공개 피드 형식', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, title: `제목${i + 1}`, category: 'worry', status: 'gathering', empathy_count: i }));
+    const f = buildHotFeed(rows, new Date('2026-12-12T00:00:00Z'));
+    expect(f.updatedAt).toBe('2026-12-12T00:00:00.000Z');
+    expect(f.stories).toHaveLength(6);
+    expect(f.stories[0]).toEqual({ id: 8, title: '제목8', category: '고민', status: 'gathering', empathy: 7, url: 'https://gonggam.bankapt.co.kr/story/?id=8' });
+    expect(Object.keys(f.stories[0]).sort()).toEqual(['category', 'empathy', 'id', 'status', 'title', 'url']);
+    expect(buildHotFeed([]).stories).toEqual([]);
+  });
+  it('금리노트 지표 읽기', () => {
+    const d = parseIndicators({ url: 'https://rate.bankapt.co.kr/rates/indicators/', items: [
+      { id: 'base', name: '한국은행 기준금리', value: 3.25, change: 0.25, label: '11.26 결정' },
+      { id: 'x', name: '이상한 값', value: 'NaN' },
+      { id: 'bankbond5', name: '금융채 5년물', value: 3.932, change: -0.011 },
+    ] });
+    expect(d?.items.map((i) => i.id)).toEqual(['base', 'bankbond5']);
+    expect(fmtRate(3.932)).toBe('3.93%');
+    expect(fmtChange(0.25)).toBe('▲0.25');
+    expect(fmtChange(-0.011)).toBe('▼0.01');
+    expect(fmtChange(0)).toBe('변동 없음');
+    expect(parseIndicators({ url: 'https://evil.example/', items: [{ name: 'a', value: 1 }] })?.url).toBe('https://rate.bankapt.co.kr/rates/indicators/');
+    expect(parseIndicators(null)).toBeNull();
+    expect(parseIndicators({ items: [] })).toBeNull();
   });
   it('공유 미리보기 설명', () => {
     expect(shareExcerpt('첫 줄\n\n  둘째   줄')).toBe('첫 줄 둘째 줄');

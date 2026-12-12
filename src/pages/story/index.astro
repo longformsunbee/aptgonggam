@@ -12,7 +12,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 <script>
   import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, bannedUntil, errText, type PostRow } from '../../lib/sb';
   import { h, setMsg } from '../../lib/dom';
-  import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, findProfanity, findHarsh, timeAgo } from '../../lib/rules';
+  import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, findProfanity, findHarsh, timeAgo, loanTopic } from '../../lib/rules';
   import { statusBadge, where, meter, authorName, emptyBox, notReadyBox } from '../../lib/ui';
 
   interface CommentRow { id: number; kind: string; body: string; created_at: string; hidden: boolean; author_id: string; author: PostRow['author'] }
@@ -83,6 +83,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       timeline(p.status),
       p.status === 'solved' && p.resolution ? h('section', { class: 'resolution' }, h('h2', {}, '이렇게 해결됐어요'), h('p', {}, p.resolution)) : null,
       h('div', { class: 'text' }, p.body),
+      ((t) => t ? h('a', { class: 'geumri-card', href: t.href }, h('span', { class: 'gc-t' }, t.label), h('span', { class: 'gc-s' }, '금리노트 — 같은 운영자의 아파트 대출 금리 비교 서비스 →')) : null)(loanTopic(p.title + ' ' + p.body)),
       p.status === 'gathering' ? meter(count, th) : null,
       p.status === 'solving' ? h('p', { class: 'notice' }, '공감이 충분히 모였어요. 운영진이 비슷한 사례와 전문가를 찾고 있어요. 경험이나 사례가 있다면 댓글로 나눠 주세요.') : null,
       h('div', { class: 'acts' }, heartBtn,
