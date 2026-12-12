@@ -26,6 +26,13 @@ import { SIDO, LIMITS } from '../../lib/rules';
       <div data-app></div>
       <h2 class="h2s">내가 쓴 이야기</h2>
       <ul class="cards one" data-mine></ul>
+      <details class="leave">
+        <summary>회원 탈퇴</summary>
+        <p>탈퇴하면 내 계정과 함께 <b>내가 쓴 이야기·댓글·공감·바라는 점·전문가 신청이 모두 지워지고 되돌릴 수 없어요.</b> 내 이야기에 다른 분들이 단 댓글도 함께 지워져요.</p>
+        <p class="hint">확인을 위해 아래 칸에 <b>탈퇴합니다</b> 라고 적어 주세요.</p>
+        <div class="btns"><input class="in" data-leave-text placeholder="탈퇴합니다" style="max-width:200px" /><button class="b sm leave-btn" type="button" data-leave>탈퇴하기</button></div>
+        <p class="msg" data-leave-msg hidden></p>
+      </details>
     </div>
   </div>
 </BaseLayout>
@@ -61,6 +68,21 @@ import { SIDO, LIMITS } from '../../lib/rules';
     });
     document.querySelector('[data-logout]')?.addEventListener('click', async () => { await logout(); location.href = '/'; });
 
+    // 회원 탈퇴
+    const leaveMsg = document.querySelector<HTMLElement>('[data-leave-msg]');
+    document.querySelector<HTMLButtonElement>('[data-leave]')!.addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      if (document.querySelector<HTMLInputElement>('[data-leave-text]')!.value.trim() !== '탈퇴합니다') return setMsg(leaveMsg, "칸에 '탈퇴합니다'라고 적어 주세요.", 'err');
+      if (!confirm('정말 탈퇴할까요? 내 글과 댓글이 모두 지워지고 되돌릴 수 없어요.')) return;
+      btn.disabled = true;
+      const { error } = await sb().rpc('delete_my_account');
+      btn.disabled = false;
+      if (error) return setMsg(leaveMsg, errText(error), 'err');
+      await logout().catch(() => {});
+      alert('탈퇴했어요. 그동안 함께해 주셔서 고마워요.');
+      location.href = '/';
+    });
+
     // 전문가 신청 상태
     const appBox = document.querySelector<HTMLElement>('[data-app]')!;
     if (me.role === 'expert') appBox.append(h('p', { class: 'notice info' }, `검증 전문가로 활동 중이에요. (${me.expert_field ?? ''}) 댓글에서 ‘전문가 답변’을 쓸 수 있어요.`));
@@ -84,4 +106,8 @@ import { SIDO, LIMITS } from '../../lib/rules';
   .card-box { padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
   .btns { display: flex; gap: 8px; }
   .h2s { font-size: 1.25rem; margin: 32px 0 12px; }
+  .leave { margin: 48px 0 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--sub); }
+  .leave summary { cursor: pointer; font-size: .9375rem; min-height: 32px; }
+  .leave p { font-size: .9375rem; }
+  .leave-btn { color: var(--danger); border-color: var(--danger); }
 </style>

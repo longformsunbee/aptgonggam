@@ -1,0 +1,14 @@
+{
+  "name": "아파트공감",
+  "short_name": "아파트공감",
+  "description": "우리 아파트 이야기, 공감을 모으면 해결이 시작돼요",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffbf5",
+  "theme_color": "#e8573f",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

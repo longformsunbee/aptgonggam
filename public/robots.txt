@@ -4,3 +4,5 @@ Disallow: /admin/
 Disallow: /me/
 Disallow: /write/
 Disallow: /login/
+
+Sitemap: https://gonggam.bankapt.co.kr/sitemap.xml

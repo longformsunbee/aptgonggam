@@ -427,6 +427,15 @@ language sql stable security definer set search_path = public as $$
   select id, nickname, role, expert_field, sido, sigungu, banned_until from profiles where id = auth.uid()
 $$;
 
+-- 회원 탈퇴: 내 계정과 내가 쓴 글·댓글·공감·신청을 모두 지운다(되돌릴 수 없음). 운영진 계정은 막는다.
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public, auth as $$
+begin
+  if auth.uid() is null then raise exception '로그인이 필요해요.'; end if;
+  if public.is_admin() then raise exception '운영진 계정은 탈퇴할 수 없어요. 다른 운영진을 먼저 지정해 주세요.'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+
 -- ───────── 운영진 함수 ─────────
 create or replace function public.admin_set_status(p_post bigint, p_status text, p_resolution text)
 returns void language plpgsql security definer set search_path = public as $$
@@ -534,9 +543,9 @@ end $$;
 
 -- 함수 실행 권한
 revoke execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile from public, anon;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile, public.delete_my_account from public, anon;
 grant execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile to authenticated;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile, public.delete_my_account to authenticated;
 grant execute on function public.is_admin, public.is_expert, public.is_banned, public.has_profanity, public.clean_text to anon, authenticated;
 
 -- ───────── 첫 운영진 지정 (대표님이 카카오로 한 번 로그인한 뒤, 아래 한 줄의 닉네임을 바꿔 실행) ─────────

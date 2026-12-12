@@ -108,6 +108,12 @@ import { CATEGORIES, SIDO, LIMITS, PLEDGE } from '../../lib/rules';
     form.hidden = false;
   })();
 
+  // 쓰다가 나가려 하면 한 번 묻는다(올리기에 성공하면 묻지 않음)
+  let dirty = false;
+  let leaving = false;
+  form.addEventListener('input', () => { dirty = true; });
+  window.addEventListener('beforeunload', (ev) => { if (dirty && !leaving) { ev.preventDefault(); ev.returnValue = ''; } });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -129,6 +135,7 @@ import { CATEGORIES, SIDO, LIMITS, PLEDGE } from '../../lib/rules';
       : await sb().from('posts').insert(row).select('id').single();
     submit.disabled = false;
     if (res.error) return setMsg(msg, errText(res.error), 'err');
+    leaving = true;
     location.href = `/story/?id=${res.data.id}`;
   });
 </script>
