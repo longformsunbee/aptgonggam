@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -96,6 +96,12 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     };
     expect(arr('profanity_words')).toEqual([...PROFANITY]);
     expect(arr('profanity_allow')).toEqual([...PROFANITY_ALLOW]);
+  });
+  it('공유 미리보기 설명', () => {
+    expect(shareExcerpt('첫 줄\n\n  둘째   줄')).toBe('첫 줄 둘째 줄');
+    const long = '가'.repeat(200);
+    expect(shareExcerpt(long)).toHaveLength(90);
+    expect(shareExcerpt(long).endsWith('…')).toBe(true);
   });
   it('도배 방지 기준', () => {
     for (const [t, r] of Object.entries(RATE_LIMITS)) expect(sql).toContain(`rate_check('${t}', ${r.n}, ${r.min}, ${r.day}, '${r.label}')`);

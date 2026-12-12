@@ -87,7 +87,10 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       p.status === 'solving' ? h('p', { class: 'notice' }, '공감이 충분히 모였어요. 운영진이 비슷한 사례와 전문가를 찾고 있어요. 경험이나 사례가 있다면 댓글로 나눠 주세요.') : null,
       h('div', { class: 'acts' }, heartBtn,
         h('button', { class: 'b sm', type: 'button', onclick: async () => {
-          const u = location.href;
+          // 공유용 페이지(/s/번호/)가 이미 만들어졌으면 그 주소를 써서 카톡 미리보기에 이 글 제목이 나오게 한다.
+          // 막 올린 글은 다음 배포(최대 1시간) 전까지 없으므로 그때는 지금 주소를 쓴다.
+          let u = location.href;
+          try { const r = await fetch(`/s/${p.id}/`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) u = new URL(`/s/${p.id}/`, location.origin).href; } catch { /* 지금 주소 사용 */ }
           if (navigator.share) { try { await navigator.share({ title: p.title, url: u }); } catch { /* 취소 */ } }
           else { await navigator.clipboard.writeText(u); alert('주소를 복사했어요.'); }
         } }, '공유'),

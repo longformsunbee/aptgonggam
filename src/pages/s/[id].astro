@@ -1,0 +1,62 @@
+---
+// 카톡·SNS 공유용 주소(/s/글번호/). 미리보기 로봇은 자바스크립트를 실행하지 않으므로
+// 배포할 때(그리고 매시간 다시 배포할 때) 공개된 이야기마다 제목이 들어간 작은 페이지를 미리 만들어 둔다.
+// 사람이 열면 바로 진짜 이야기 화면(/story/?id=)으로 넘어간다.
+import { SITE_NAME } from '../../lib/nav';
+import { CATEGORIES, labelOf, shareExcerpt } from '../../lib/rules';
+
+export async function getStaticPaths() {
+  const base = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
+  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
+  if (!base || !key) { console.warn('[s] Supabase 값이 없어 공유 페이지를 만들지 않아요'); return []; }
+  const rows: { id: number; title: string; body: string; category: string }[] = [];
+  try {
+    for (let from = 0; ; from += 1000) {
+      const r = await fetch(`${base}/rest/v1/posts?select=id,title,body,category&hidden=eq.false&order=id`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + 999}` },
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const page = await r.json();
+      rows.push(...page);
+      if (page.length < 1000) break;
+    }
+  } catch (e) {
+    console.warn('[s] 이야기 목록을 못 불러와 공유 페이지를 건너뛰어요:', e);
+    return [];
+  }
+  return rows.map((p) => ({ params: { id: String(p.id) }, props: p }));
+}
+
+const { id, title, body, category } = Astro.props;
+const target = `/story/?id=${id}`;
+const pageTitle = `${title} | ${SITE_NAME}`;
+const desc = `[${labelOf(CATEGORIES, category as never)}] ${shareExcerpt(body)}`;
+const pageUrl = new URL(`/s/${id}/`, Astro.site).href;
+const img = new URL('og.png', Astro.site).href;
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content={desc} />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content={img} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href={new URL(target, Astro.site).href} />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <script is:inline define:vars={{ target }}>location.replace(target);</script>
+  </head>
+  <body style="font-family:sans-serif;padding:40px;text-align:center">
+    <p><a href={target}>{title}</a> 이야기로 이동하고 있어요…</p>
+  </body>
+</html>

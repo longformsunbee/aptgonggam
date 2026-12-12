@@ -135,6 +135,12 @@ export const RATE_LIMITS = {
 } as const;
 export const REPORT_DAY_LIMIT = 20;
 
+/** 공유 미리보기 설명: 본문 앞부분을 한 줄로(줄바꿈·여러 칸 공백은 한 칸으로), 90자 넘으면 줄임표 */
+export function shareExcerpt(body: string, max = 90): string {
+  const t = body.replace(/\s+/g, ' ').trim();
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+}
+
 /** 신고가 이만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다(DB settings.report_hide_threshold 기본값과 같다). */
 export const REPORT_HIDE_THRESHOLD = 3;
 /** 운영진이 줄 수 있는 글쓰기 정지 기간(일). 0 = 정지 풀기 */
