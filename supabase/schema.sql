@@ -227,7 +227,27 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid() and banned_until > now())
 $$;
 
--- 글·댓글을 올리거나 고칠 때: 글쓰기 정지 회원과 욕설을 막는다
+-- 도배 방지: 한 사람이 짧은 시간(p_min 분)에 p_n 개, 하루에 p_day 개 넘게 올리지 못하게 한다.
+-- 값은 src/lib/rules.ts 의 RATE_LIMITS 와 같아야 한다(tests 가 대조한다).
+create or replace function public.rate_check(p_table text, p_n int, p_min int, p_day int, p_label text)
+returns void language plpgsql security definer set search_path = public as $$
+declare cnt int;
+begin
+  -- 같은 사람이 동시에 여러 번 보내도 한 번씩 차례로 센다
+  perform pg_advisory_xact_lock(hashtext(p_table || auth.uid()::text));
+  execute format('select count(*) from public.%I where author_id = $1 and created_at > now() - make_interval(mins => $2)', p_table)
+    into cnt using auth.uid(), p_min;
+  if cnt >= p_n then
+    raise exception '조금 쉬었다가 올려 주세요. %분 동안 %은(는) %개까지 올릴 수 있어요.', p_min, p_label, p_n;
+  end if;
+  execute format('select count(*) from public.%I where author_id = $1 and created_at > now() - interval ''1 day''', p_table)
+    into cnt using auth.uid();
+  if cnt >= p_day then
+    raise exception '오늘은 %을(를) 더 올릴 수 없어요. 하루에 %개까지 올릴 수 있어요.', p_label, p_day;
+  end if;
+end $$;
+
+-- 글·댓글을 올리거나 고칠 때: 글쓰기 정지 회원, 도배, 같은 내용 반복, 욕설을 막는다
 create or replace function public.check_content() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare until timestamptz;
@@ -235,6 +255,27 @@ begin
   select banned_until into until from profiles where id = auth.uid();
   if until > now() then
     raise exception '운영 원칙 위반으로 % 까지 글쓰기가 멈춰 있어요.', to_char(until at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI');
+  end if;
+  if tg_op = 'INSERT' and not public.is_admin() then
+    if tg_table_name = 'posts' then
+      perform public.rate_check('posts', 3, 10, 10, '이야기');
+      if exists (select 1 from posts where author_id = auth.uid() and created_at > now() - interval '1 day'
+                 and (btrim(title) = btrim(new.title) or btrim(body) = btrim(new.body))) then
+        raise exception '같은 제목이나 내용의 이야기를 오늘 이미 올렸어요.';
+      end if;
+    elsif tg_table_name = 'suggestions' then
+      perform public.rate_check('suggestions', 3, 10, 5, '바라는 점');
+      if exists (select 1 from suggestions where author_id = auth.uid() and created_at > now() - interval '1 day'
+                 and (btrim(title) = btrim(new.title) or btrim(body) = btrim(new.body))) then
+        raise exception '같은 내용의 바라는 점을 오늘 이미 올렸어요.';
+      end if;
+    else
+      perform public.rate_check('comments', 10, 10, 100, '댓글');
+      if exists (select 1 from comments where author_id = auth.uid() and post_id = new.post_id
+                 and created_at > now() - interval '1 day' and btrim(body) = btrim(new.body)) then
+        raise exception '같은 댓글을 이미 남겼어요.';
+      end if;
+    end if;
   end if;
   if tg_table_name = 'posts' then
     if public.has_profanity(new.title || ' ' || new.body || ' ' || coalesce(new.apt_name, '')) then
@@ -288,6 +329,19 @@ end $$;
 drop trigger if exists reports_autohide_trg on public.reports;
 create trigger reports_autohide_trg after insert on public.reports
   for each row execute function public.on_report();
+
+-- 신고 남발 방지: 한 사람이 하루 20건까지(운영진 제외). rules.ts 의 REPORT_DAY_LIMIT 와 같다.
+create or replace function public.check_report() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() and (select count(*) from reports where reporter_id = auth.uid() and created_at > now() - interval '1 day') >= 20 then
+    raise exception '오늘은 신고를 더 할 수 없어요. 급한 일이면 운영진에게 연락해 주세요.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists reports_limit_trg on public.reports;
+create trigger reports_limit_trg before insert on public.reports
+  for each row execute function public.check_report();
 
 -- ───────── 행 수준 보안 (RLS) ─────────
 alter table public.profiles enable row level security;
@@ -550,3 +604,6 @@ grant execute on function public.is_admin, public.is_expert, public.is_banned, p
 
 -- ───────── 첫 운영진 지정 (대표님이 카카오로 한 번 로그인한 뒤, 아래 한 줄의 닉네임을 바꿔 실행) ─────────
 -- update public.profiles set role = 'admin' where nickname = '입주민0000';
+
+-- 도배 방지 함수는 트리거 안에서만 쓴다(직접 호출 막기)
+revoke execute on function public.rate_check(text, int, int, int, text) from public, anon, authenticated;

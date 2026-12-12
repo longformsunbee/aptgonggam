@@ -126,6 +126,15 @@ export const findProfanity = (s: string): string[] => {
 export const HARSH = ['미친', '쓰레기', '무능', '사기꾼', '도둑놈', '꺼져', '닥쳐', '한심', '멍청', '극혐', '역겹', '저질', '양아치', '개념없', '개념 없'] as const;
 export const findHarsh = (s: string): string[] => HARSH.filter((w) => s.includes(w));
 
+/** 도배 방지: 짧은 시간(min 분)에 n 개, 하루에 day 개까지. 운영진은 제한 없음.
+ * DB(supabase/schema.sql 의 rate_check 호출)와 같아야 한다(tests 가 대조한다). */
+export const RATE_LIMITS = {
+  posts: { n: 3, min: 10, day: 10, label: '이야기' },
+  comments: { n: 10, min: 10, day: 100, label: '댓글' },
+  suggestions: { n: 3, min: 10, day: 5, label: '바라는 점' },
+} as const;
+export const REPORT_DAY_LIMIT = 20;
+
 /** 신고가 이만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다(DB settings.report_hide_threshold 기본값과 같다). */
 export const REPORT_HIDE_THRESHOLD = 3;
 /** 운영진이 줄 수 있는 글쓰기 정지 기간(일). 0 = 정지 풀기 */
