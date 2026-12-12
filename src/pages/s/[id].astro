@@ -4,27 +4,11 @@
 // 사람이 열면 바로 진짜 이야기 화면(/story/?id=)으로 넘어간다.
 import { SITE_NAME } from '../../lib/nav';
 import { CATEGORIES, labelOf, shareExcerpt } from '../../lib/rules';
+import { publicPosts } from '../../lib/buildData';
 
 export async function getStaticPaths() {
-  const base = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
-  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
-  if (!base || !key) { console.warn('[s] Supabase 값이 없어 공유 페이지를 만들지 않아요'); return []; }
-  const rows: { id: number; title: string; body: string; category: string }[] = [];
-  try {
-    for (let from = 0; ; from += 1000) {
-      const r = await fetch(`${base}/rest/v1/posts?select=id,title,body,category&hidden=eq.false&order=id`, {
-        headers: { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + 999}` },
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const page = await r.json();
-      rows.push(...page);
-      if (page.length < 1000) break;
-    }
-  } catch (e) {
-    console.warn('[s] 이야기 목록을 못 불러와 공유 페이지를 건너뛰어요:', e);
-    return [];
-  }
-  return rows.map((p) => ({ params: { id: String(p.id) }, props: p }));
+  const rows = await publicPosts();
+  return rows.map((p) => ({ params: { id: String(p.id) }, props: { id: p.id, title: p.title, body: p.body, category: p.category } }));
 }
 
 const { id, title, body, category } = Astro.props;

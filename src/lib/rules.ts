@@ -205,6 +205,37 @@ export function parseIndicators(j: unknown): { url: string; items: Indicator[] }
 export const fmtRate = (v: number): string => `${v.toFixed(2)}%`;
 export const fmtChange = (c: number): string => (c > 0 ? `▲${c.toFixed(2)}` : c < 0 ? `▼${Math.abs(c).toFixed(2)}` : '변동 없음');
 
+/* ───────── 검색용 이야기 페이지(/stories/번호/) ───────── */
+type LdAuthor = { nickname: string; role: string } | null;
+const ldPerson = (a: LdAuthor) => ({ '@type': 'Person', name: a ? a.nickname : '탈퇴한 회원' });
+/** 검색엔진이 '게시판 글'로 알아보게 하는 구조화 데이터(JSON-LD) 문자열 */
+export function storyJsonLd(
+  p: { title: string; body: string; created_at: string; updated_at: string; empathy_count: number; comment_count: number; author: LdAuthor },
+  comments: { body: string; created_at: string; author: LdAuthor }[],
+  url: string,
+): string {
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'DiscussionForumPosting',
+    headline: p.title,
+    text: p.body,
+    url,
+    datePublished: p.created_at,
+    dateModified: p.updated_at,
+    author: ldPerson(p.author),
+    interactionStatistic: [
+      { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: p.empathy_count },
+      { '@type': 'InteractionCounter', interactionType: 'https://schema.org/CommentAction', userInteractionCount: p.comment_count },
+    ],
+    comment: comments.map((c) => ({ '@type': 'Comment', text: c.body, datePublished: c.created_at, author: ldPerson(c.author) })),
+  });
+}
+/** 이야기 사이트맵 XML */
+export function storySitemap(posts: { id: number; updated_at: string }[]): string {
+  const urls = posts.map((p) => `  <url><loc>${SITE_URL}/stories/${p.id}/</loc><lastmod>${p.updated_at.slice(0, 10)}</lastmod></url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}${urls ? '\n' : ''}</urlset>\n`;
+}
+
 /** 신고가 이만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다(DB settings.report_hide_threshold 기본값과 같다). */
 export const REPORT_HIDE_THRESHOLD = 3;
 /** 운영진이 줄 수 있는 글쓰기 정지 기간(일). 0 = 정지 풀기 */

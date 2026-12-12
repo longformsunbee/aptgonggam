@@ -1,0 +1,95 @@
+---
+// 검색엔진·AI 검색이 읽을 수 있는 이야기 페이지(/stories/번호/). 배포 때(매시간) 공개 이야기마다 미리 만든다.
+// 공감·댓글 쓰기 같은 움직이는 기능은 기존 화면(/story/?id=)에서 한다.
+// 단지명은 싣지 않는다(특정 단지 이야기가 검색에 그대로 걸리지 않도록). 지역은 시·군·구까지만.
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { publicPosts, publicComments, type PublicPost, type PublicComment } from '../../lib/buildData';
+import { CATEGORIES, STATUSES, COMMENT_KINDS, labelOf, shareExcerpt, storyJsonLd } from '../../lib/rules';
+
+export async function getStaticPaths() {
+  const [posts, comments] = await Promise.all([publicPosts(), publicComments()]);
+  return posts.map((p) => {
+    const related = posts
+      .filter((x) => x.id !== p.id && x.category === p.category)
+      .sort((a, b) => b.empathy_count - a.empathy_count || b.id - a.id)
+      .slice(0, 5)
+      .map((x) => ({ id: x.id, title: x.title }));
+    return { params: { id: String(p.id) }, props: { p, comments: comments.filter((c) => c.post_id === p.id), related } };
+  });
+}
+
+interface Props { p: PublicPost; comments: PublicComment[]; related: { id: number; title: string }[] }
+const { p, comments, related } = Astro.props;
+const cat = labelOf(CATEGORIES, p.category);
+const st = STATUSES.find((s) => s.v === p.status);
+const place = [p.sido, p.sigungu].filter(Boolean).join(' ');
+const day = (iso: string) => iso.slice(0, 10);
+const who = (a: { nickname: string; role: string } | null) =>
+  !a ? '탈퇴한 회원' : a.role === 'expert' ? `${a.nickname} (검증 전문가)` : a.role === 'admin' ? `${a.nickname} (운영진)` : a.nickname;
+const live = `/story/?id=${p.id}`;
+const desc = `${place ? place + ' · ' : ''}[${cat}] ${shareExcerpt(p.resolution ? '해결: ' + p.resolution : p.body, 110)}`;
+const pageUrl = new URL(`/stories/${p.id}/`, Astro.site).href;
+const ld = storyJsonLd(p, comments, pageUrl).replace(/</g, '\\u003c');
+---
+<BaseLayout title={p.title} description={desc}>
+  <article class="wrap narrow sp">
+    <p class="crumb"><a href="/stories/">이야기</a> › {cat}</p>
+    <p class="meta"><span class={`badge ${st?.tone ?? ''}`}>{st?.label ?? p.status}</span> <span class="tag">{cat}</span>{place && <span class="place"> · {place}</span>}</p>
+    <h1>{p.title}</h1>
+    <p class="by">{who(p.author)} · <time datetime={p.created_at}>{day(p.created_at)}</time> · 공감 {p.empathy_count} · 댓글 {p.comment_count}</p>
+
+    {p.status === 'solved' && p.resolution && (
+      <section class="res"><h2>이렇게 해결됐어요</h2><p>{p.resolution}</p>{p.solved_at && <p class="res-d">해결 {day(p.solved_at)}</p>}</section>
+    )}
+
+    <div class="body">{p.body}</div>
+
+    <div class="go">
+      <a class="b pri" href={live}>공감하고 의견 나누기</a>
+      <span class="muted">공감과 댓글은 이야기 화면에서 할 수 있어요.</span>
+    </div>
+
+    {comments.length > 0 && (
+      <section class="cm">
+        <h2>사례·경험 {comments.length}</h2>
+        <ul>
+          {comments.map((c) => (
+            <li><p class="cm-h"><b>{labelOf(COMMENT_KINDS, c.kind)}</b> · {who(c.author)} · <time datetime={c.created_at}>{day(c.created_at)}</time></p><p class="cm-b">{c.body}</p></li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {related.length > 0 && (
+      <nav class="rel" aria-label="비슷한 이야기">
+        <h2>다른 {cat} 이야기</h2>
+        <ul>{related.map((r) => <li><a href={`/stories/${r.id}/`}>{r.title}</a></li>)}</ul>
+      </nav>
+    )}
+  </article>
+  <script type="application/ld+json" set:html={ld} />
+</BaseLayout>
+
+<style>
+  .sp { padding-block: 28px 56px; }
+  .crumb { font-size: .875rem; color: var(--sub); margin: 0 0 12px; }
+  .crumb a { color: var(--sub); }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: .875rem; }
+  .tag { font-weight: 700; color: var(--pri); }
+  .place { color: var(--sub); }
+  h1 { margin: 0 0 6px; }
+  .by { color: var(--sub); font-size: .9375rem; margin: 0 0 20px; }
+  .res { padding: 18px 20px; border-radius: var(--radius); background: var(--okSoft); margin-bottom: 20px; }
+  .res h2 { font-size: 1.0625rem; color: var(--ok); margin: 0 0 6px; }
+  .res p { margin: 0; white-space: pre-wrap; }
+  .res .res-d { margin-top: 6px; font-size: .8125rem; color: var(--sub); }
+  .body { white-space: pre-wrap; line-height: 1.8; font-size: 1.0625rem; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 28px 0; padding: 18px; background: var(--priSoft); border-radius: var(--radius); }
+  .go .muted { color: var(--sub); font-size: .875rem; }
+  .cm h2, .rel h2 { font-size: 1.125rem; margin: 32px 0 10px; }
+  .cm ul, .rel ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .cm li { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .cm-h { margin: 0 0 4px; font-size: .8125rem; color: var(--sub); }
+  .cm-b { margin: 0; white-space: pre-wrap; }
+  .rel a { font-weight: 500; }
+</style>

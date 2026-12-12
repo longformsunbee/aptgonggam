@@ -10,5 +10,5 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 </BaseLayout>
 <script is:inline>
   // 공유 주소(/s/번호/)가 아직 만들어지기 전이면 이야기 화면으로 보낸다
-  (function () { var m = location.pathname.match(/^\/s\/(\d+)\/?$/); if (m) location.replace('/story/?id=' + m[1]); })();
+  (function () { var m = location.pathname.match(/^\/(?:s|stories)\/(\d+)\/?$/); if (m) location.replace('/story/?id=' + m[1]); })();
 </script>

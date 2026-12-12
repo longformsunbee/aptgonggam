@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt, loanTopic, LOAN_TOPICS, buildHotFeed, parseIndicators, fmtRate, fmtChange, geumriLink, BANNED } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt, loanTopic, LOAN_TOPICS, buildHotFeed, parseIndicators, fmtRate, fmtChange, geumriLink, BANNED, storyJsonLd, storySitemap } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -131,6 +131,16 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(parseIndicators({ url: 'https://evil.example/', items: [{ name: 'a', value: 1 }] })?.url).toBe('https://rate.bankapt.co.kr/rates/indicators/');
     expect(parseIndicators(null)).toBeNull();
     expect(parseIndicators({ items: [] })).toBeNull();
+  });
+  it('검색용 이야기 페이지 데이터', () => {
+    const ld = JSON.parse(storyJsonLd({ title: '주차 문제', body: '본문', created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', empathy_count: 3, comment_count: 1, author: null },
+      [{ body: '우리 단지는 이렇게', created_at: '2026-12-03T00:00:00Z', author: { nickname: '입주민1', role: 'member' } }], 'https://gonggam.bankapt.co.kr/stories/5/'));
+    expect(ld['@type']).toBe('DiscussionForumPosting');
+    expect(ld.author.name).toBe('탈퇴한 회원');
+    expect(ld.comment[0].author.name).toBe('입주민1');
+    expect(ld.interactionStatistic[0].userInteractionCount).toBe(3);
+    expect(storySitemap([{ id: 5, updated_at: '2026-12-02T09:00:00Z' }])).toContain('<loc>https://gonggam.bankapt.co.kr/stories/5/</loc><lastmod>2026-12-02</lastmod>');
+    expect(storySitemap([])).toContain('<urlset');
   });
   it('공유 미리보기 설명', () => {
     expect(shareExcerpt('첫 줄\n\n  둘째   줄')).toBe('첫 줄 둘째 줄');
