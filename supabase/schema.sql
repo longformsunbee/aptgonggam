@@ -67,6 +67,10 @@ create table if not exists public.posts (
   updated_at timestamptz not null default now(),
   solved_at timestamptz
 );
+-- 해결 요약 칸(2026-12-13): 문제 / 해결 방법(resolution) / 걸린 기간 / 참고 규정. 운영진 함수(admin_set_status)로만 바꾼다.
+alter table public.posts add column if not exists res_problem text check (res_problem is null or char_length(res_problem) <= 500);
+alter table public.posts add column if not exists res_duration text check (res_duration is null or char_length(res_duration) <= 50);
+alter table public.posts add column if not exists res_reference text check (res_reference is null or char_length(res_reference) <= 500);
 create index if not exists posts_list_idx on public.posts (hidden, created_at desc);
 create index if not exists posts_empathy_idx on public.posts (hidden, empathy_count desc);
 create index if not exists posts_status_idx on public.posts (status, hidden);
@@ -491,7 +495,9 @@ begin
 end $$;
 
 -- ───────── 운영진 함수 ─────────
-create or replace function public.admin_set_status(p_post bigint, p_status text, p_resolution text)
+drop function if exists public.admin_set_status(bigint, text, text);
+create or replace function public.admin_set_status(p_post bigint, p_status text, p_resolution text,
+  p_problem text default null, p_duration text default null, p_reference text default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
@@ -501,6 +507,9 @@ begin
   end if;
   update posts set status = p_status,
     resolution = nullif(btrim(coalesce(p_resolution, '')), ''),
+    res_problem = nullif(btrim(coalesce(p_problem, '')), ''),
+    res_duration = nullif(btrim(coalesce(p_duration, '')), ''),
+    res_reference = nullif(btrim(coalesce(p_reference, '')), ''),
     solved_at = case when p_status = 'solved' then coalesce(solved_at, now()) else null end
   where id = p_post;
 end $$;

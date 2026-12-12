@@ -55,6 +55,9 @@ export const LIMITS = {
   suggestTitle: [4, 80],
   suggestBody: [10, 2000],
   reply: [0, 2000],
+  resProblem: [0, 500],
+  resDuration: [0, 50],
+  resReference: [0, 500],
 } as const;
 
 /** 함께 만들기(사이트에 바라는 점) 처리 단계. DB suggestions.status 와 같다. */
@@ -279,3 +282,71 @@ export const parseFilters = (q: URLSearchParams) => {
     sort: sort === 'empathy' ? ('empathy' as const) : ('new' as const),
   };
 };
+
+/* ───────── 해결 요약 4칸 (DB posts.res_problem / resolution / res_duration / res_reference) ───────── */
+export type ResFields = { resolution: string | null; res_problem?: string | null; res_duration?: string | null; res_reference?: string | null };
+/** 해결 요약을 '문제 → 해결 방법 → 걸린 기간 → 참고 규정' 순서로. 빈 칸은 뺀다. */
+export const resSummary = (p: ResFields): { label: string; text: string }[] =>
+  [
+    { label: '문제', text: p.res_problem },
+    { label: '해결 방법', text: p.resolution },
+    { label: '걸린 기간', text: p.res_duration },
+    { label: '참고 규정', text: p.res_reference },
+  ]
+    .map((x) => ({ label: x.label, text: (x.text ?? '').trim() }))
+    .filter((x) => x.text);
+
+/* ───────── 검색용: 기본 사이트맵, 기관 정보 ───────── */
+/** 고정 페이지와 마지막으로 고친 날. 페이지 문구를 고치면 날짜도 바꾼다. null = 이야기가 바뀔 때마다 바뀌는 페이지 */
+export const SITE_PAGES: { path: string; updated: string | null }[] = [
+  { path: '/', updated: null },
+  { path: '/stories/', updated: null },
+  { path: '/solved/', updated: null },
+  { path: '/together/', updated: '2026-12-12' },
+  { path: '/expert/', updated: '2026-12-11' },
+  { path: '/about/', updated: '2026-12-13' },
+  { path: '/rules/', updated: '2026-12-12' },
+  { path: '/terms/', updated: '2026-12-12' },
+  { path: '/privacy/', updated: '2026-12-12' },
+];
+/** 고정 페이지 사이트맵 XML. 이야기 목록 페이지는 가장 최근에 바뀐 이야기 날짜를 쓴다. */
+export function pageSitemap(posts: { updated_at: string; solved_at?: string | null }[]): string {
+  const latest = posts.flatMap((p) => [p.updated_at, p.solved_at ?? '']).filter(Boolean).sort().pop()?.slice(0, 10) ?? null;
+  const urls = SITE_PAGES.map((pg) => {
+    const d = pg.updated ?? latest;
+    return `  <url><loc>${SITE_URL}${pg.path}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+/** 운영 기관 바깥 주소(구조화 데이터 sameAs). 확인된 주소만 넣는다. */
+export const BLOG_URL = 'https://blog.naver.com/bankapt77';
+export const KAKAO_CHANNEL_URL = 'https://pf.kakao.com/_xncxjNX';
+export const ORG_SAME_AS: string[] = [GEUMRI_URL + '/', BLOG_URL, KAKAO_CHANNEL_URL];
+/** 홈에 넣는 기관 구조화 데이터(JSON-LD) 문자열 */
+export function orgJsonLd(sameAs: string[] = ORG_SAME_AS): string {
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        name: '아파트공감',
+        url: `${SITE_URL}/`,
+        inLanguage: 'ko-KR',
+        description: '아파트 입주민이 고민·있었던 일·사연을 나누고, 공감이 모이면 다른 단지 사례와 검증된 전문가와 함께 해결하는 커뮤니티',
+        publisher: { '@id': `${SITE_URL}/#org` },
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#org`,
+        name: '뱅크아파트공인중개사사무소',
+        alternateName: '아파트공감',
+        url: `${SITE_URL}/about/`,
+        logo: `${SITE_URL}/icon-512.png`,
+        address: { '@type': 'PostalAddress', addressLocality: '인천광역시 부평구', addressCountry: 'KR' },
+        sameAs,
+      },
+    ],
+  });
+}

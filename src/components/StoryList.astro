@@ -1,8 +1,11 @@
 ---
 /* 이야기 목록 (분류·단계·지역·정렬 필터 + 더 보기). /stories/ 와 /solved/ 가 함께 쓴다. */
 import { CATEGORIES, STATUSES, SIDO } from '../lib/rules';
-interface Props { fixedStatus?: 'solved' }
-const { fixedStatus } = Astro.props;
+import StaticCards from './StaticCards.astro';
+import type { PublicPost } from '../lib/buildData';
+/** initial: 빌드 때 미리 넣어 둘 이야기(검색 로봇용). 화면에서는 스크립트가 필터에 맞게 다시 채운다. */
+interface Props { fixedStatus?: 'solved'; initial?: PublicPost[] }
+const { fixedStatus, initial = [] } = Astro.props;
 ---
 <div data-story-list data-fixed={fixedStatus ?? ''}>
   <nav class="filters" aria-label="분류" data-cat-links>
@@ -26,7 +29,7 @@ const { fixedStatus } = Astro.props;
     </select>
   </div>
   <div data-note></div>
-  <ul class="cards" data-out><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+  <ul class="cards" data-out>{initial.length ? <StaticCards posts={initial} /> : <li class="full"><div class="empty">불러오는 중…</div></li>}</ul>
   <p style="text-align:center;margin-top:18px"><button class="b" type="button" data-more hidden>더 보기</button></p>
 </div>
 

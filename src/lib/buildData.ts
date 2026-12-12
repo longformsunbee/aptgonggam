@@ -5,6 +5,7 @@
 export type PublicPost = {
   id: number; title: string; body: string; category: string; status: string;
   sido: string | null; sigungu: string | null; resolution: string | null;
+  res_problem?: string | null; res_duration?: string | null; res_reference?: string | null;
   empathy_count: number; comment_count: number;
   created_at: string; updated_at: string; solved_at: string | null;
   author: { nickname: string; role: string } | null;
@@ -38,11 +39,14 @@ async function readAll<T>(path: string): Promise<T[]> {
 let postsP: Promise<PublicPost[]> | null = null;
 let commentsP: Promise<PublicComment[]> | null = null;
 
-/** 공개 이야기 전부(단지명 apt_name 은 검색에 노출되지 않도록 아예 읽지 않는다) */
+/** 공개 이야기 전부(단지명 apt_name 은 검색에 노출되지 않도록 아예 읽지 않는다)
+ * 해결 요약 칸(res_*)은 2026-12-13 에 생겼다. DB 에 아직 없으면 그 칸만 빼고 다시 읽는다. */
+const POST_SELECT = 'id,title,body,category,status,sido,sigungu,resolution,empathy_count,comment_count,created_at,updated_at,solved_at,author:profiles!posts_author_id_fkey(nickname,role)';
+const postQuery = (cols: string) => `posts?select=${cols}&hidden=eq.false&order=id`;
 export function publicPosts(): Promise<PublicPost[]> {
-  postsP ??= readAll<PublicPost>(
-    'posts?select=id,title,body,category,status,sido,sigungu,resolution,empathy_count,comment_count,created_at,updated_at,solved_at,author:profiles!posts_author_id_fkey(nickname,role)&hidden=eq.false&order=id',
-  ).catch((e) => { console.warn('[build] 이야기를 못 읽어 이야기 페이지를 건너뛰어요:', e); return []; });
+  postsP ??= readAll<PublicPost>(postQuery(POST_SELECT + ',res_problem,res_duration,res_reference'))
+    .catch(() => readAll<PublicPost>(postQuery(POST_SELECT)))
+    .catch((e) => { console.warn('[build] 이야기를 못 읽어 이야기 페이지를 건너뛰어요:', e); return []; });
   return postsP;
 }
 

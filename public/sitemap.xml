@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://gonggam.bankapt.co.kr/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/stories/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/solved/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/together/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/expert/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/about/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/rules/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/terms/</loc></url>
-  <url><loc>https://gonggam.bankapt.co.kr/privacy/</loc></url>
-</urlset>
+<!-- 사이트맵 목록. 실제 주소는 배포 때(매시간) 새로 만드는 두 파일에 있어요. -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://gonggam.bankapt.co.kr/sitemap-pages.xml</loc></sitemap>
+  <sitemap><loc>https://gonggam.bankapt.co.kr/sitemap-stories.xml</loc></sitemap>
+</sitemapindex>

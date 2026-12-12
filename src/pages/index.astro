@@ -3,8 +3,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Button from '../components/Button.astro';
 import { CATEGORIES } from '../lib/rules';
 import { url } from '../lib/nav';
-import { geumriLink } from '../lib/rules';
+import { geumriLink, orgJsonLd } from '../lib/rules';
+import StaticCards from '../components/StaticCards.astro';
+import { publicPosts, type PublicPost } from '../lib/buildData';
 const rateHref = geumriLink('/', 'home_widget');
+const ld = orgJsonLd().replace(/</g, '\\u003c');
+// 검색 로봇도 볼 수 있게 각 목록의 이야기를 미리 넣어 둔다(화면에서는 스크립트가 최신으로 바꾼다).
+const all = await publicPosts();
+const pick = (status: string, by: (a: PublicPost, b: PublicPost) => number) => all.filter((p) => p.status === status).sort(by).slice(0, 6);
+const byEmpathy = (a: PublicPost, b: PublicPost) => b.empathy_count - a.empathy_count || b.created_at.localeCompare(a.created_at);
+const pre = {
+  gathering: pick('gathering', byEmpathy),
+  solving: pick('solving', byEmpathy),
+  solved: pick('solved', (a, b) => (b.solved_at ?? '').localeCompare(a.solved_at ?? '') || b.created_at.localeCompare(a.created_at)),
+};
 ---
 <BaseLayout title="아파트공감">
   <section class="hero">
@@ -33,13 +45,13 @@ const rateHref = geumriLink('/', 'home_widget');
     </a>
     <div id="ready-note"></div>
     <div class="sec-title"><h2>지금 공감이 모이는 이야기</h2><a href={url('stories/?status=gathering&sort=empathy')}>더 보기</a></div>
-    <ul class="cards" data-list="gathering"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+    <ul class="cards" data-list="gathering">{pre.gathering.length ? <StaticCards posts={pre.gathering} /> : <li class="full"><div class="empty">불러오는 중…</div></li>}</ul>
 
     <div class="sec-title"><h2>함께 해결 중</h2><a href={url('stories/?status=solving')}>더 보기</a></div>
-    <ul class="cards" data-list="solving"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+    <ul class="cards" data-list="solving">{pre.solving.length ? <StaticCards posts={pre.solving} /> : <li class="full"><div class="empty">불러오는 중…</div></li>}</ul>
 
     <div class="sec-title"><h2>최근 해결된 이야기</h2><a href={url('solved/')}>더 보기</a></div>
-    <ul class="cards" data-list="solved"><li class="full"><div class="empty">불러오는 중…</div></li></ul>
+    <ul class="cards" data-list="solved">{pre.solved.length ? <StaticCards posts={pre.solved} /> : <li class="full"><div class="empty">불러오는 중…</div></li>}</ul>
 
     <section class="how" aria-labelledby="how-t">
       <h2 id="how-t">이렇게 해결해요</h2>
@@ -67,6 +79,7 @@ const rateHref = geumriLink('/', 'home_widget');
       <Button href={url('together/')} variant="pri">바라는 점 남기기</Button>
     </section>
   </div>
+  <script type="application/ld+json" set:html={ld} />
 </BaseLayout>
 
 <script>

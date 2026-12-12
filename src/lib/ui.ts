@@ -1,6 +1,6 @@
 // 이야기 카드·배지·공감 막대 등 화면 조각 (브라우저 전용)
 import { h } from './dom';
-import { CATEGORIES, STATUSES, labelOf, progress, timeAgo } from './rules';
+import { CATEGORIES, STATUSES, labelOf, progress, timeAgo, resSummary, type ResFields } from './rules';
 import type { PostRow } from './sb';
 
 export const statusBadge = (s: string) => {
@@ -43,3 +43,11 @@ export const notReadyBox = () =>
 
 /** 목록(ul.cards) 안에 넣는 빈 상태 */
 export const emptyItem = (text: string, link?: { href: string; label: string }) => h('li', { class: 'full' }, emptyBox(text, link));
+
+/** '이렇게 해결됐어요' 상자: 문제 / 해결 방법 / 걸린 기간 / 참고 규정(빈 칸은 뺀다) */
+export const resolutionBox = (p: ResFields) => {
+  const rows = resSummary(p);
+  if (!rows.length) return null;
+  return h('section', { class: 'resolution' }, h('h2', {}, '이렇게 해결됐어요'),
+    h('dl', { class: 'res-dl' }, ...rows.map((r) => h('div', {}, h('dt', {}, r.label), h('dd', {}, r.text)))));
+};

@@ -4,7 +4,7 @@
 // 단지명은 싣지 않는다(특정 단지 이야기가 검색에 그대로 걸리지 않도록). 지역은 시·군·구까지만.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { publicPosts, publicComments, type PublicPost, type PublicComment } from '../../lib/buildData';
-import { CATEGORIES, STATUSES, COMMENT_KINDS, labelOf, shareExcerpt, storyJsonLd } from '../../lib/rules';
+import { CATEGORIES, STATUSES, COMMENT_KINDS, labelOf, shareExcerpt, storyJsonLd, resSummary, loanTopic } from '../../lib/rules';
 
 export async function getStaticPaths() {
   const [posts, comments] = await Promise.all([publicPosts(), publicComments()]);
@@ -30,6 +30,8 @@ const live = `/story/?id=${p.id}`;
 const desc = `${place ? place + ' · ' : ''}[${cat}] ${shareExcerpt(p.resolution ? '해결: ' + p.resolution : p.body, 110)}`;
 const pageUrl = new URL(`/stories/${p.id}/`, Astro.site).href;
 const ld = storyJsonLd(p, comments, pageUrl).replace(/</g, '\\u003c');
+const res = p.status === 'solved' ? resSummary(p) : [];
+const loan = loanTopic(p.title + ' ' + p.body);
 ---
 <BaseLayout title={p.title} description={desc}>
   <article class="wrap narrow sp">
@@ -38,11 +40,19 @@ const ld = storyJsonLd(p, comments, pageUrl).replace(/</g, '\\u003c');
     <h1>{p.title}</h1>
     <p class="by">{who(p.author)} · <time datetime={p.created_at}>{day(p.created_at)}</time> · 공감 {p.empathy_count} · 댓글 {p.comment_count}</p>
 
-    {p.status === 'solved' && p.resolution && (
-      <section class="res"><h2>이렇게 해결됐어요</h2><p>{p.resolution}</p>{p.solved_at && <p class="res-d">해결 {day(p.solved_at)}</p>}</section>
+    {res.length > 0 && (
+      <section class="res">
+        <h2>이렇게 해결됐어요</h2>
+        <dl>{res.map((r) => <div><dt>{r.label}</dt><dd>{r.text}</dd></div>)}</dl>
+        {p.solved_at && <p class="res-d">해결 {day(p.solved_at)}</p>}
+      </section>
     )}
 
     <div class="body">{p.body}</div>
+
+    {loan && (
+      <a class="geumri-card" href={loan.href}><span class="gc-t">{loan.label}</span><span class="gc-s">금리노트 — 같은 운영자의 아파트 대출 금리 비교 서비스 →</span></a>
+    )}
 
     <div class="go">
       <a class="b pri" href={live}>공감하고 의견 나누기</a>
@@ -81,7 +91,10 @@ const ld = storyJsonLd(p, comments, pageUrl).replace(/</g, '\\u003c');
   .by { color: var(--sub); font-size: .9375rem; margin: 0 0 20px; }
   .res { padding: 18px 20px; border-radius: var(--radius); background: var(--okSoft); margin-bottom: 20px; }
   .res h2 { font-size: 1.0625rem; color: var(--ok); margin: 0 0 6px; }
-  .res p { margin: 0; white-space: pre-wrap; }
+  .res dl { margin: 0; display: grid; gap: 8px; }
+  .res dt { font-size: .8125rem; font-weight: 700; color: var(--ok); }
+  .res dd { margin: 0; white-space: pre-wrap; }
+  .res p { margin: 0; }
   .res .res-d { margin-top: 6px; font-size: .8125rem; color: var(--sub); }
   .body { white-space: pre-wrap; line-height: 1.8; font-size: 1.0625rem; }
   .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 28px 0; padding: 18px; background: var(--priSoft); border-radius: var(--radius); }

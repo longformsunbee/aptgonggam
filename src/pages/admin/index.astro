@@ -24,7 +24,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 </BaseLayout>
 
 <script>
-  import { READY, sb, myProfile, errText, POST_COLS, getThreshold, type PostRow } from '../../lib/sb';
+  import { READY, sb, myProfile, errText, POST_COLS, getThreshold, loadResExtra, type PostRow, type ResExtra } from '../../lib/sb';
   import { h } from '../../lib/dom';
   import { STATUSES, APP_STATUSES, CATEGORIES, SUGGEST_STATUSES, LIMITS, labelOf, canAdminMove, timeAgo, type Status, BAN_DAYS } from '../../lib/rules';
   import { statusBadge, where, notReadyBox, emptyBox } from '../../lib/ui';
@@ -51,23 +51,38 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       const { data, error } = await q.order('empathy_count', { ascending: false }).order('created_at', { ascending: false }).limit(100);
       if (!ok(error)) return;
       const rows = (data ?? []) as unknown as PostRow[];
-      list.replaceChildren(...(rows.length ? rows.map(postRow) : [emptyBox('해당하는 글이 없어요.')]));
+      const extra = await loadResExtra(rows.map((r) => r.id));
+      list.replaceChildren(...(rows.length ? rows.map((r) => postRow(r, extra)) : [emptyBox('해당하는 글이 없어요.')]));
     };
-    const postRow = (p: PostRow) => {
+    // 해결 요약 나머지 칸. extra 가 null 이면 DB 에 칸이 아직 없는 것(SQL 실행 전) → 칸을 숨기고 예전 방식으로 저장한다.
+    const resInput = (label: string, max: number, value: string | null, ph: string) => {
+      const i = h('input', { class: 'in', maxlength: max, placeholder: ph, 'aria-label': label }) as HTMLInputElement;
+      i.value = value ?? '';
+      return i;
+    };
+    const postRow = (p: PostRow, extra: Map<number, ResExtra> | null) => {
+      const ex = extra?.get(p.id);
+      const prob = resInput('문제', LIMITS.resProblem[1], ex?.res_problem ?? null, '문제: 예) 이중주차 차량 연락이 안 돼 출차를 못 함');
+      const dur = resInput('걸린 기간', LIMITS.resDuration[1], ex?.res_duration ?? null, '걸린 기간: 예) 약 2주');
+      const ref = resInput('참고 규정', LIMITS.resReference[1], ex?.res_reference ?? null, '참고 규정: 예) 공동주택관리법 제18조(관리규약)');
       const sel = h('select', { class: 'sel' }, ...STATUSES.map((s) => h('option', { value: s.v }, s.label))) as HTMLSelectElement;
       sel.value = p.status;
-      const res = h('textarea', { class: 'ta', rows: 3, placeholder: '해결 요약 (해결됨으로 바꿀 때 10자 이상). 예: 관리사무소와 시공사 협의로 6월 방수 공사 완료. 장기수선충당금 사용.' }) as HTMLTextAreaElement;
+      const res = h('textarea', { class: 'ta', rows: 3, placeholder: '해결 방법 (해결됨으로 바꿀 때 10자 이상). 예: 관리사무소와 시공사 협의로 6월 방수 공사 완료. 장기수선충당금 사용.' }) as HTMLTextAreaElement;
       res.style.minHeight = '80px';
       res.value = p.resolution ?? '';
       return h('article', { class: 'arow' },
         h('div', { class: 'top' }, statusBadge(p.status), h('span', { class: 'tag' }, labelOf(CATEGORIES, p.category)), h('span', { class: 'where' }, where(p)), h('span', { class: 'where' }, `♥ ${p.empathy_count} · 댓글 ${p.comment_count} · ${timeAgo(p.created_at)}`), p.hidden ? h('b', { class: 'hid' }, '숨김') : null),
         h('a', { href: `/story/?id=${p.id}`, target: '_blank' }, h('b', {}, p.title)),
-        h('div', { class: 'ctl' }, sel, res,
+        h('div', { class: 'ctl' }, sel, extra ? prob : null, res, extra ? dur : null, extra ? ref : null,
           h('div', { class: 'btns' },
             h('button', { class: 'b pri sm', type: 'button', onclick: async () => {
               const why = canAdminMove(p.status, sel.value as Status, res.value);
-              if (why && !(why.startsWith('같은') && res.value !== (p.resolution ?? ''))) return alert(why);
-              const { error } = await sb().rpc('admin_set_status', { p_post: p.id, p_status: sel.value, p_resolution: res.value });
+              const changed = res.value !== (p.resolution ?? '') || (!!extra && (prob.value !== (ex?.res_problem ?? '') || dur.value !== (ex?.res_duration ?? '') || ref.value !== (ex?.res_reference ?? '')));
+              if (why && !(why.startsWith('같은') && changed)) return alert(why);
+              const args = extra
+                ? { p_post: p.id, p_status: sel.value, p_resolution: res.value, p_problem: prob.value, p_duration: dur.value, p_reference: ref.value }
+                : { p_post: p.id, p_status: sel.value, p_resolution: res.value };
+              const { error } = await sb().rpc('admin_set_status', args);
               if (ok(error)) load();
             } }, '단계·요약 저장'),
             h('button', { class: 'b sm', type: 'button', onclick: async () => {
@@ -213,6 +228,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   .arow .where { color: var(--sub); font-size: .8125rem; }
   .arow .ctl { display: grid; gap: 8px; grid-template-columns: 200px 1fr; align-items: start; }
   .arow .ctl .btns { grid-column: 1 / -1; }
+  .arow .ctl .in, .arow .ctl .ta { grid-column: 2; }
+  @media (max-width: 700px) { .arow .ctl .in, .arow .ctl .ta { grid-column: 1; } }
   @media (max-width: 700px) { .arow .ctl { grid-template-columns: 1fr; } }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .hid { color: var(--danger); }

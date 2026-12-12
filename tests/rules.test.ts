@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt, loanTopic, LOAN_TOPICS, buildHotFeed, parseIndicators, fmtRate, fmtChange, geumriLink, BANNED, storyJsonLd, storySitemap } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS, RATE_LIMITS, REPORT_DAY_LIMIT, shareExcerpt, loanTopic, LOAN_TOPICS, buildHotFeed, parseIndicators, fmtRate, fmtChange, geumriLink, BANNED, storyJsonLd, storySitemap, resSummary, pageSitemap, SITE_PAGES, orgJsonLd } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -176,5 +176,33 @@ describe('금리 위젯 개수', () => {
   it('금리는 최대 4개까지 보여 준다', () => {
     const items = Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, name: `금리${i}`, value: 3 + i / 10 }));
     expect(parseIndicators({ items })?.items.length).toBe(4);
+  });
+});
+
+describe('AI 검색 노출 (2026-12-13)', () => {
+  const sql = readFileSync('supabase/schema.sql', 'utf8');
+  it('해결 요약은 문제 → 해결 방법 → 걸린 기간 → 참고 규정 순서이고 빈 칸은 뺀다', () => {
+    expect(resSummary({ resolution: '관리사무소 방송으로 해결', res_problem: ' ', res_duration: '1일', res_reference: null }))
+      .toEqual([{ label: '해결 방법', text: '관리사무소 방송으로 해결' }, { label: '걸린 기간', text: '1일' }]);
+    expect(resSummary({ resolution: null })).toEqual([]);
+  });
+  it('해결 요약 칸 글자 수가 DB 와 같다', () => {
+    expect(sql).toContain(`char_length(res_problem) <= ${LIMITS.resProblem[1]}`);
+    expect(sql).toContain(`char_length(res_duration) <= ${LIMITS.resDuration[1]}`);
+    expect(sql).toContain(`char_length(res_reference) <= ${LIMITS.resReference[1]}`);
+    expect(sql).toContain('p_problem text default null, p_duration text default null, p_reference text default null');
+  });
+  it('기본 사이트맵: 고정 페이지는 고친 날, 목록 페이지는 최근 이야기 날짜', () => {
+    const xml = pageSitemap([{ updated_at: '2026-12-10T01:00:00Z', solved_at: '2026-12-12T05:00:00Z' }]);
+    expect(xml).toContain('<loc>https://gonggam.bankapt.co.kr/</loc><lastmod>2026-12-12</lastmod>');
+    expect(xml).toContain('<loc>https://gonggam.bankapt.co.kr/about/</loc><lastmod>');
+    expect(pageSitemap([])).toContain('<loc>https://gonggam.bankapt.co.kr/stories/</loc></url>');
+    expect(SITE_PAGES.every((p) => p.updated === null || /^\d{4}-\d{2}-\d{2}$/.test(p.updated))).toBe(true);
+  });
+  it('기관 구조화 데이터는 JSON 이고 금리노트로 이어진다', () => {
+    const ld = JSON.parse(orgJsonLd());
+    const org = ld['@graph'].find((x: { '@type': string }) => x['@type'] === 'Organization');
+    expect(org.name).toBe('뱅크아파트공인중개사사무소');
+    expect(org.sameAs).toEqual(['https://rate.bankapt.co.kr/', 'https://blog.naver.com/bankapt77', 'https://pf.kakao.com/_xncxjNX']);
   });
 });

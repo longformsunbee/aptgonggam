@@ -1,0 +1,25 @@
+---
+/* 빌드 때 미리 넣어 두는 이야기 카드. 검색 로봇과 느린 화면에서도 목록이 보이게 한다.
+   화면이 열리면 스크립트가 최신 카드(lib/ui.ts 의 storyCard)로 바꿔 끼운다. 모양은 storyCard 와 같게 맞춘다. */
+import type { PublicPost } from '../lib/buildData';
+import { CATEGORIES, STATUSES, labelOf, timeAgo } from '../lib/rules';
+// 빌드 시각 기준 '3시간 전'은 금방 틀려지므로 날짜로 적는다(아주 먼 미래 기준으로 부르면 timeAgo 가 날짜를 준다).
+const day = (iso: string) => timeAgo(iso, new Date(8.64e15));
+interface Props { posts: PublicPost[] }
+const { posts } = Astro.props;
+const badge = (s: string) => STATUSES.find((x) => x.v === s) ?? STATUSES[0];
+---
+{posts.map((p) => (
+  <li>
+    <a class="card" href={`/stories/${p.id}/`}>
+      <div class="top">
+        <span class={`badge ${badge(p.status).tone}`}>{badge(p.status).label}</span>
+        <span class="tag">{labelOf(CATEGORIES, p.category)}</span>
+        <span class="where">{[p.sido, p.sigungu].filter(Boolean).join(' · ') || '지역 미입력'}</span>
+      </div>
+      <h3>{p.title}</h3>
+      {p.status === 'solved' && p.resolution ? <p class="res">해결: {p.resolution}</p> : <p class="ex">{p.body}</p>}
+      <div class="foot"><span class="heart">♥ 공감 {p.empathy_count}</span><span>댓글 {p.comment_count}</span><span>{day(p.created_at)}</span></div>
+    </a>
+  </li>
+))}

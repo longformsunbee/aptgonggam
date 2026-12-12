@@ -10,10 +10,10 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 </BaseLayout>
 
 <script>
-  import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, bannedUntil, errText, type PostRow } from '../../lib/sb';
+  import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, bannedUntil, errText, loadResExtra, type PostRow } from '../../lib/sb';
   import { h, setMsg } from '../../lib/dom';
   import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, findProfanity, findHarsh, timeAgo, loanTopic } from '../../lib/rules';
-  import { statusBadge, where, meter, authorName, emptyBox, notReadyBox } from '../../lib/ui';
+  import { statusBadge, where, meter, authorName, emptyBox, notReadyBox, resolutionBox } from '../../lib/ui';
 
   interface CommentRow { id: number; kind: string; body: string; created_at: string; hidden: boolean; author_id: string; author: PostRow['author'] }
 
@@ -50,6 +50,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
     const p = postRes.data as unknown as PostRow | null;
     if (!p) { box.replaceChildren(emptyBox('이야기를 찾을 수 없어요. 삭제되었거나 숨김 처리된 글일 수 있어요.', { href: '/stories/', label: '목록으로' })); return; }
     document.title = `${p.title} | 아파트공감`;
+    const resExtra = p.status === 'solved' ? (await loadResExtra([p.id]))?.get(p.id) : undefined;
 
     let mine = false;
     if (user) {
@@ -81,7 +82,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       h('h1', {}, p.title),
       h('p', { class: 'by' }, authorName(p), ' · ', timeAgo(p.created_at), p.hidden ? h('b', { class: 'hid' }, ' · 숨김 처리됨') : null),
       timeline(p.status),
-      p.status === 'solved' && p.resolution ? h('section', { class: 'resolution' }, h('h2', {}, '이렇게 해결됐어요'), h('p', {}, p.resolution)) : null,
+      p.status === 'solved' ? resolutionBox({ ...p, ...resExtra }) : null,
       h('div', { class: 'text' }, p.body),
       ((t) => t ? h('a', { class: 'geumri-card', href: t.href }, h('span', { class: 'gc-t' }, t.label), h('span', { class: 'gc-s' }, '금리노트 — 같은 운영자의 아파트 대출 금리 비교 서비스 →')) : null)(loanTopic(p.title + ' ' + p.body)),
       p.status === 'gathering' ? meter(count, th) : null,
@@ -187,7 +188,9 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   .steps li.now { background: var(--pri); color: var(--priInk); }
   .resolution { padding: 18px 20px; border-radius: var(--radius); background: var(--okSoft); border: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); }
   .resolution h2 { font-size: 1.0625rem; color: var(--ok); margin-bottom: 6px; }
-  .resolution p { margin: 0; white-space: pre-wrap; }
+  .resolution .res-dl { margin: 0; display: grid; gap: 8px; }
+  .resolution .res-dl dt { font-size: .8125rem; font-weight: 700; color: var(--ok); }
+  .resolution .res-dl dd { margin: 0; white-space: pre-wrap; }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 0; border-block: 1px solid var(--line); }
   .heart-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--radius-pill); border: 2px solid var(--brand); background: var(--card); color: var(--pri); font: 700 1rem var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
   .heart-btn[aria-pressed="true"] { background: var(--pri); border-color: var(--pri); color: #fff; }

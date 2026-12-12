@@ -56,6 +56,16 @@ export interface PostRow {
   author: { nickname: string; role: string; expert_field: string | null } | null;
 }
 
+/** 해결 요약 나머지 칸(문제·걸린 기간·참고 규정). 2026-12-13 에 생긴 칸이라 따로 읽는다.
+ * DB 에 칸이 아직 없으면 null → 화면은 해결 방법(resolution)만 보여 준다. */
+export type ResExtra = { res_problem: string | null; res_duration: string | null; res_reference: string | null };
+export const loadResExtra = async (ids: number[]): Promise<Map<number, ResExtra> | null> => {
+  if (!ids.length) return new Map();
+  const { data, error } = await sb().from('posts').select('id, res_problem, res_duration, res_reference').in('id', ids);
+  if (error) return null;
+  return new Map(((data ?? []) as (ResExtra & { id: number })[]).map((r) => [r.id, r]));
+};
+
 /** DB 오류를 사람이 읽을 문장으로 */
 export const errText = (e: { message?: string; code?: string } | null | undefined): string => {
   if (!e) return '';
