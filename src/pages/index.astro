@@ -24,9 +24,12 @@ const rateHref = geumriLink('/', 'home_widget');
 
   <div class="wrap">
     <a class="rate-w" href={rateHref} data-rate>
-      <span class="rate-h"><b>오늘의 대출 금리</b><span class="rate-src">금리노트</span></span>
-      <span class="rate-items" data-rate-items><span class="rate-fallback">금리노트에서 은행별 대출 금리 비교하기</span></span>
-      <span class="rate-go" aria-hidden="true">→</span>
+      <span class="rate-h">
+        <span class="rate-logo"><span class="rate-mark" aria-hidden="true">%</span>금리노트</span>
+        <b class="rate-t">오늘의 대출 금리</b>
+      </span>
+      <span class="rate-items" data-rate-items><span class="rate-fallback">은행별 아파트 대출 금리를 한눈에 비교해 보세요</span></span>
+      <span class="rate-go">금리 비교하기 <span aria-hidden="true">→</span></span>
     </a>
     <div id="ready-note"></div>
     <div class="sec-title"><h2>지금 공감이 모이는 이야기</h2><a href={url('stories/?status=gathering&sort=empathy')}>더 보기</a></div>
@@ -90,7 +93,7 @@ const rateHref = geumriLink('/', 'home_widget');
       a.href = u.href;
       box.replaceChildren(...d.items.map((i) => h('span', { class: 'rate-i' },
         h('span', { class: 'rate-n' }, i.name),
-        h('b', {}, fmtRate(i.value)),
+        h('b', { class: 'rate-v' }, fmtRate(i.value)),
         h('span', { class: i.change > 0 ? 'rate-c up' : i.change < 0 ? 'rate-c down' : 'rate-c' }, fmtChange(i.change)),
       )));
     } catch { /* 링크 문구만 */ }
@@ -137,19 +140,33 @@ const rateHref = geumriLink('/', 'home_widget');
   @media (max-width: 760px) { .cats { grid-template-columns: 1fr 1fr; } }
   #ready-note { margin-top: 24px; }
   /* 오늘의 대출 금리(금리노트) — 흐름 속 카드 한 장 */
-  .rate-w { margin-top: 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
-  .rate-w:hover { border-color: var(--brand); }
-  .rate-h { display: grid; gap: 0; }
-  .rate-src { font-size: .8125rem; color: var(--sub); }
-  .rate-items { display: flex; flex-wrap: wrap; gap: 8px 20px; flex: 1; min-width: 0; }
-  .rate-fallback { color: var(--pri); font-weight: 700; }
-  .rate-items :global(.rate-i) { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-  .rate-items :global(.rate-n) { color: var(--sub); font-size: .875rem; }
-  .rate-items :global(.rate-c) { font-size: .8125rem; color: var(--sub); }
-  .rate-items :global(.rate-c.up) { color: #b4361f; }
-  .rate-items :global(.rate-c.down) { color: #1f5fb4; }
-  .rate-go { color: var(--pri); font-weight: 700; }
-  @media (max-width: 520px) { .rate-w { gap: 8px 12px; } .rate-items { flex-basis: 100%; order: 3; } }
+  /* 금리노트 위젯: 금리노트 디자인 토큰(민트·앰버)을 그대로 쓴다 */
+  .rate-w {
+    --gn-brand: light-dark(#0fa678, #3dd3a3); --gn-pri: light-dark(#087f5b, #3dd3a3);
+    --gn-priInk: light-dark(#ffffff, #0b1a15); --gn-soft: light-dark(#eef9f4, #17302a);
+    --gn-ink: light-dark(#191f28, #e8edf0); --gn-sub: light-dark(#5f6b78, #9aa5af);
+    --gn-card: light-dark(#ffffff, #1a2320); --gn-line: light-dark(#cdeee0, #26443a);
+    --gn-up: light-dark(#c23a2e, #ff7b6e); --gn-down: light-dark(#2563c9, #7aa7ff);
+    margin-top: 20px; display: flex; align-items: center; gap: 14px 20px; flex-wrap: wrap;
+    padding: 16px 18px; background: var(--gn-soft); border: 1px solid var(--gn-line); border-radius: 16px;
+    color: var(--gn-ink); text-decoration: none; font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+  .rate-w:hover { border-color: var(--gn-brand); }
+  .rate-w:hover .rate-go { filter: brightness(1.08); }
+  .rate-h { display: grid; gap: 4px; }
+  .rate-logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 900; font-size: 1rem; color: var(--gn-ink); }
+  .rate-mark { width: 1.5rem; height: 1.5rem; border-radius: 7px; background: var(--gn-brand); color: var(--gn-priInk); display: grid; place-items: center; font-size: .8125rem; }
+  .rate-t { font-size: .8125rem; font-weight: 500; color: var(--gn-sub); }
+  .rate-items { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+  .rate-fallback { color: var(--gn-pri); font-weight: 700; }
+  .rate-items :global(.rate-i) { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; padding: 8px 12px; background: var(--gn-card); border-radius: 10px; }
+  .rate-items :global(.rate-n) { color: var(--gn-sub); font-size: .8125rem; }
+  .rate-items :global(.rate-v) { color: var(--gn-ink); font-weight: 800; font-size: 1.0625rem; }
+  .rate-items :global(.rate-c) { font-size: .75rem; color: var(--gn-sub); }
+  .rate-items :global(.rate-c.up) { color: var(--gn-up); }
+  .rate-items :global(.rate-c.down) { color: var(--gn-down); }
+  .rate-go { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--gn-pri); color: var(--gn-priInk); font-weight: 700; font-size: .875rem; white-space: nowrap; }
+  @media (max-width: 520px) { .rate-items { flex-basis: 100%; order: 3; } .rate-h { flex: 1; } }
   .how { margin-top: 56px; }
   .how ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .how li { display: grid; gap: 6px; align-content: start; padding: 18px; background: var(--muted); border-radius: var(--radius); }
