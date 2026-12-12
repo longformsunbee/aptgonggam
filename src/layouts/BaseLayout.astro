@@ -4,6 +4,7 @@ import '../styles/app.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import MobileTabBar from '../components/MobileTabBar.astro';
+import Analytics from '../components/Analytics.astro';
 import { url, SITE_NAME } from '../lib/nav';
 
 interface Props { title: string; description?: string; noindex?: boolean; narrow?: boolean }
@@ -41,6 +42,7 @@ const FONT = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href={FONT} media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href={FONT} /></noscript>
+    <Analytics />
   </head>
   <body>
     <a class="skip" href="#main">본문 바로가기</a>

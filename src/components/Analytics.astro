@@ -1,0 +1,29 @@
+---
+// 방문자 분석(Google Analytics 4). 저장소 Variables 의 PUBLIC_GA_ID(G-로 시작)가 있을 때만 켠다.
+// - 광고용 신호·맞춤 광고는 끈다.
+// - 로그인 코드 같은 값이 넘어가지 않도록 주소의 ?뒤·#뒤는 보내지 않는다(이야기 번호 ?id= 만 남김).
+// - 운영진 화면(/admin/)은 세지 않는다.
+const id = (import.meta.env.PUBLIC_GA_ID as string | undefined)?.trim();
+const ok = !!id && /^G-[A-Z0-9]{4,20}$/.test(id);
+---
+{ok && (
+  <>
+    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${id}`}></script>
+    <script is:inline define:vars={{ id }}>
+      (function () {
+        if (location.pathname.indexOf('/admin/') === 0) return;
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        var q = new URLSearchParams(location.search), keep = q.get('id');
+        var loc = location.origin + location.pathname + (keep && /^\d+$/.test(keep) ? '?id=' + keep : '');
+        gtag('config', id, {
+          send_page_view: false,
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false,
+        });
+        gtag('event', 'page_view', { page_location: loc, page_referrer: document.referrer ? new URL(document.referrer).origin : '', page_title: document.title });
+      })();
+    </script>
+  </>
+)}

@@ -1,6 +1,7 @@
 ---
 import Doc from '../../components/Doc.astro';
 import { PRIVACY_OFFICER, CONTACT } from '../../lib/business';
+const ga = !!(import.meta.env.PUBLIC_GA_ID as string | undefined)?.trim();
 ---
 <Doc title="개인정보처리방침" description="아파트공감 개인정보처리방침: 처리하는 개인정보와 보관 기간, 처리 위탁, 이용자의 권리, 개인정보 보호책임자." updated="2026-12-12">
   <p>뱅크아파트공인중개사사무소(이하 ‘운영자’)는 아파트공감을 운영하면서 필요한 최소한의 개인정보만 처리합니다.</p>
@@ -18,7 +19,12 @@ import { PRIVACY_OFFICER, CONTACT } from '../../lib/business';
     <tr><td>Supabase Inc. (데이터 보관 위치: 대한민국 서울, AWS ap-northeast-2)</td><td>회원·게시물 데이터 저장, 로그인 처리</td></tr>
     <tr><td>(주)카카오</td><td>카카오 로그인</td></tr>
     <tr><td>GitHub Inc.</td><td>웹사이트 화면 제공 (개인정보 저장 없음)</td></tr>
+    {ga && <tr><td>Google LLC (미국)</td><td>방문 통계(Google 애널리틱스)</td></tr>}
   </table>
+  {ga && <>
+    <h2>방문 통계와 쿠키</h2>
+    <p>더 나은 화면을 만들기 위해 Google 애널리틱스로 어떤 화면을 몇 명이 보는지 셉니다. 이때 쿠키로 방문 기기를 구분하며, 본 화면 주소·접속 지역(도시 수준)·기기 종류가 Google(미국)에 전송되어 최대 14개월 보관됩니다. 이름·연락처·작성한 글 내용은 보내지 않고, 광고용 신호와 맞춤 광고는 끄고 사용합니다. 브라우저 설정에서 쿠키를 거부하거나 <a href="https://tools.google.com/dlpage/gaoptout?hl=ko" rel="noopener">Google 애널리틱스 차단 도구</a>를 설치하면 통계에서 빠질 수 있습니다.</p>
+  </>}
   <h2>3. 이용자의 권리</h2>
   <p>내 정보에서 별명·지역을 고칠 수 있고, 글과 댓글은 직접 지울 수 있습니다. 회원 탈퇴는 ‘내 정보 → 회원 탈퇴’에서 바로 할 수 있고, 탈퇴하면 계정과 작성한 글·댓글이 지체 없이 삭제됩니다. 그 밖의 열람·정정·삭제 요청은 아래 책임자에게 해 주세요.</p>
   <h2>4. 개인정보 보호책임자</h2>
