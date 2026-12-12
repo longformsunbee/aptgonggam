@@ -72,6 +72,7 @@
 .filters a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-size: .9375rem; }
 .filters a[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
 .filters .sel { width: auto; padding: 8px 12px; font-size: .9375rem; }
+.sel.sm { width: auto; min-height: 36px; padding: 6px 10px; font-size: .875rem; }
 
 .sec-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 40px 0 14px; }
 .sec-title h2 { margin: 0; font-size: 1.375rem; }

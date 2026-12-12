@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -55,6 +55,24 @@ describe('입력 확인', () => {
   });
 });
 
+describe('욕설·비방', () => {
+  it('욕설을 찾는다(숫자·기호를 끼워도)', () => {
+    expect(findProfanity('관리소장 진짜 씨발')).toContain('씨발');
+    expect(findProfanity('시1발 이게 뭐야')).toContain('시발');
+    expect(findProfanity('ㅅ.ㅂ 너무하네')).toContain('ㅅㅂ');
+    expect(findProfanity('개.새.끼들')).toContain('개새끼');
+  });
+  it('정상 글은 막지 않는다', () => {
+    expect(findProfanity('지하주차장에 물이 새요. 3년째예요.')).toEqual([]);
+    expect(findProfanity('이 일의 시발점은 작년 공사였어요')).toEqual([]);
+    expect(findProfanity('엘리베이터 새끼줄 같은 전선이 늘어져 있어요')).toEqual([]);
+  });
+  it('비난 표현은 따로 찾는다(막지는 않음)', () => {
+    expect(findHarsh('관리사무소가 무능해요')).toContain('무능');
+    expect(findHarsh('관리사무소 답변이 늦어요')).toEqual([]);
+  });
+});
+
 describe('DB 규칙과 화면 규칙이 같다', () => {
   const sql = readFileSync('supabase/schema.sql', 'utf8');
   it('분류·단계·댓글 종류', () => {
@@ -67,6 +85,18 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(sql).toContain(`body)) between ${LIMITS.body[0]} and ${LIMITS.body[1]}`);
     expect(sql).toContain(`body)) between ${LIMITS.comment[0]} and ${LIMITS.comment[1]}`);
     expect(sql).toContain(`nickname) between ${LIMITS.nickname[0]} and ${LIMITS.nickname[1]}`);
+  });
+  it('욕설 목록·허용 낱말', () => {
+    const arr = (tag: string) => {
+      const m = sql.match(new RegExp(String.raw`-- ${tag}\s*foreach w in array array\[([\s\S]*?)\] loop`));
+      return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+    };
+    expect(arr('profanity_words')).toEqual([...PROFANITY]);
+    expect(arr('profanity_allow')).toEqual([...PROFANITY_ALLOW]);
+  });
+  it('신고 자동 숨김 기준·정지 기간', () => {
+    expect(sql).toContain(`('report_hide_threshold', ${REPORT_HIDE_THRESHOLD})`);
+    expect(sql).toContain(`p_days not in (0, ${BAN_DAYS.join(', ')})`);
   });
   it('모든 표에 RLS', () => {
     for (const t of ['profiles', 'settings', 'posts', 'empathies', 'comments', 'expert_applications', 'reports'])

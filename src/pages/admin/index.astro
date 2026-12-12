@@ -24,7 +24,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 <script>
   import { READY, sb, myProfile, errText, POST_COLS, getThreshold, type PostRow } from '../../lib/sb';
   import { h } from '../../lib/dom';
-  import { STATUSES, APP_STATUSES, CATEGORIES, labelOf, canAdminMove, timeAgo, type Status } from '../../lib/rules';
+  import { STATUSES, APP_STATUSES, CATEGORIES, labelOf, canAdminMove, timeAgo, type Status, BAN_DAYS } from '../../lib/rules';
   import { statusBadge, where, notReadyBox, emptyBox } from '../../lib/ui';
 
   const gate = document.querySelector<HTMLElement>('[data-gate]')!;
@@ -94,6 +94,16 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
           const { error: e } = await sb().rpc('admin_set_hidden', { p_type: r.target_type, p_id: r.target_id, p_hidden: !r.hidden });
           if (ok(e)) reportsPane();
         } }, r.hidden ? '숨김 해제' : '대상 숨기기') : null,
+        r.preview != null ? h('select', { class: 'sel sm', 'aria-label': '글쓴이 글쓰기 정지', onchange: async (ev: Event) => {
+          const s = ev.target as HTMLSelectElement;
+          const raw = s.value;
+          s.value = '';
+          if (raw === '') return;
+          const days = Number(raw);
+          if (!confirm(days ? `이 글쓴이의 글쓰기·댓글을 ${days}일 동안 멈출까요?` : '이 글쓴이의 글쓰기 정지를 풀까요?')) return;
+          const { data: until, error: e } = await sb().rpc('admin_ban_author', { p_type: r.target_type, p_id: r.target_id, p_days: days });
+          if (ok(e)) alert(until ? `${new Date(until).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}까지 정지했어요.` : '정지를 풀었어요.');
+        } }, h('option', { value: '' }, '글쓴이 정지…'), ...BAN_DAYS.map((d) => h('option', { value: String(d) }, `${d}일 정지`)), h('option', { value: '0' }, '정지 풀기')) : null,
         r.status === 'open' ? h('button', { class: 'b pri sm', type: 'button', onclick: async () => {
           const { error: e } = await sb().rpc('admin_resolve_report', { p_id: r.id });
           if (ok(e)) reportsPane();

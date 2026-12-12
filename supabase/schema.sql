@@ -169,6 +169,92 @@ drop trigger if exists comment_kind_trg on public.comments;
 create trigger comment_kind_trg before insert or update of kind on public.comments
   for each row execute function public.check_comment_kind();
 
+-- ───────── 욕설·비방 방지 ─────────
+-- 목록은 src/lib/rules.ts 의 PROFANITY / PROFANITY_ALLOW 와 같아야 한다(tests 가 대조한다).
+alter table public.profiles add column if not exists banned_until timestamptz;
+insert into public.settings (key, value) values ('report_hide_threshold', 3) on conflict (key) do nothing;
+
+-- 띄어쓰기는 남기고 숫자·기호를 지운다('시1발', '시.발' 도 잡는다)
+create or replace function public.clean_text(s text) returns text
+language sql immutable as $$
+  select regexp_replace(lower(coalesce(s, '')), '[^가-힣ㄱ-ㅎㅏ-ㅣa-z[:space:]]', '', 'g')
+$$;
+
+create or replace function public.has_profanity(s text) returns boolean
+language plpgsql immutable as $$
+declare t text := public.clean_text(s); w text;
+begin
+  -- profanity_allow
+  foreach w in array array['시발점', '시발역', '시발택시'] loop t := replace(t, w, ''); end loop;
+  -- profanity_words
+  foreach w in array array['씨발', '시발', '씨바', '씨빨', '씨팔', '시팔', 'ㅅㅂ', 'ㅆㅂ', 'ㅆㅃ', '썅', '쌍년', '쌍놈',
+    '개새끼', '개새기', '개색기', '개색히', '개세끼', '새끼야', '병신', '븅신', '빙신', '등신',
+    '좆', '존나', 'ㅈㄴ', '지랄', 'ㅈㄹ', '미친놈', '미친년', '미친새끼', '또라이', '엠창', '느금마', '니애미', '니미럴',
+    '호로새끼', '후레자식', '개소리', '개같은', '찐따', '한남충', '김치녀', '맘충', '틀딱', '급식충', '창녀'] loop
+    if position(w in t) > 0 then return true; end if;
+  end loop;
+  return false;
+end $$;
+
+create or replace function public.is_banned() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and banned_until > now())
+$$;
+
+-- 글·댓글을 올리거나 고칠 때: 글쓰기 정지 회원과 욕설을 막는다
+create or replace function public.check_content() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare until timestamptz;
+begin
+  select banned_until into until from profiles where id = auth.uid();
+  if until > now() then
+    raise exception '운영 원칙 위반으로 % 까지 글쓰기가 멈춰 있어요.', to_char(until at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI');
+  end if;
+  if tg_table_name = 'posts' then
+    if public.has_profanity(new.title || ' ' || new.body || ' ' || coalesce(new.apt_name, '')) then
+      raise exception '욕설이나 모욕적인 표현이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.';
+    end if;
+  elsif public.has_profanity(new.body) then
+    raise exception '욕설이나 모욕적인 표현이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists posts_content_trg on public.posts;
+create trigger posts_content_trg before insert or update of title, body, apt_name on public.posts
+  for each row execute function public.check_content();
+drop trigger if exists comments_content_trg on public.comments;
+create trigger comments_content_trg before insert or update of body on public.comments
+  for each row execute function public.check_content();
+
+-- 별명에도 욕설 금지
+create or replace function public.check_nickname() returns trigger
+language plpgsql as $$
+begin
+  if public.has_profanity(new.nickname) then raise exception '별명에 쓸 수 없는 표현이 있어요.'; end if;
+  return new;
+end $$;
+drop trigger if exists profiles_nickname_trg on public.profiles;
+create trigger profiles_nickname_trg before update of nickname on public.profiles
+  for each row execute function public.check_nickname();
+
+-- 신고가 기준(기본 3명)만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다
+create or replace function public.on_report() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare th int; n int;
+begin
+  select value into th from settings where key = 'report_hide_threshold';
+  select count(*) into n from reports
+    where target_type = new.target_type and target_id = new.target_id and status = 'open';
+  if n >= coalesce(th, 3) then
+    if new.target_type = 'post' then update posts set hidden = true where id = new.target_id and not hidden;
+    else update comments set hidden = true where id = new.target_id and not hidden; end if;
+  end if;
+  return null;
+end $$;
+drop trigger if exists reports_autohide_trg on public.reports;
+create trigger reports_autohide_trg after insert on public.reports
+  for each row execute function public.on_report();
+
 -- ───────── 행 수준 보안 (RLS) ─────────
 alter table public.profiles enable row level security;
 alter table public.settings enable row level security;
@@ -205,7 +291,7 @@ create policy posts_read on public.posts for select
   using (not hidden or author_id = auth.uid() or public.is_admin());
 drop policy if exists posts_insert on public.posts;
 create policy posts_insert on public.posts for insert to authenticated
-  with check (author_id = auth.uid());
+  with check (author_id = auth.uid() and not public.is_banned());
 drop policy if exists posts_update_own on public.posts;
 create policy posts_update_own on public.posts for update to authenticated
   using (author_id = auth.uid() and status = 'gathering') with check (author_id = auth.uid());
@@ -232,7 +318,7 @@ create policy comments_read on public.comments for select
   using (not hidden or author_id = auth.uid() or public.is_admin());
 drop policy if exists comments_insert on public.comments;
 create policy comments_insert on public.comments for insert to authenticated
-  with check (author_id = auth.uid() and exists (select 1 from public.posts p where p.id = post_id and not p.hidden));
+  with check (author_id = auth.uid() and not public.is_banned() and exists (select 1 from public.posts p where p.id = post_id and not p.hidden));
 drop policy if exists comments_delete_own on public.comments;
 create policy comments_delete_own on public.comments for delete to authenticated using (author_id = auth.uid());
 
@@ -256,10 +342,12 @@ drop policy if exists reports_read on public.reports;
 create policy reports_read on public.reports for select to authenticated using (public.is_admin());
 
 -- ───────── 본인 정보 ─────────
-create or replace function public.my_profile()
-returns table (id uuid, nickname text, role text, expert_field text, sido text, sigungu text)
+-- banned_until 을 더하면서 반환 모양이 바뀌어 한 번 지우고 다시 만든다
+drop function if exists public.my_profile();
+create function public.my_profile()
+returns table (id uuid, nickname text, role text, expert_field text, sido text, sigungu text, banned_until timestamptz)
 language sql stable security definer set search_path = public as $$
-  select id, nickname, role, expert_field, sido, sigungu from profiles where id = auth.uid()
+  select id, nickname, role, expert_field, sido, sigungu, banned_until from profiles where id = auth.uid()
 $$;
 
 -- ───────── 운영진 함수 ─────────
@@ -317,6 +405,23 @@ begin
   update settings set value = p_value where key = 'empathy_threshold';
 end $$;
 
+-- 신고된 글·댓글의 글쓴이 글쓰기 정지(p_days 일). 0 이면 정지를 푼다. 운영진은 정지할 수 없다.
+create or replace function public.admin_ban_author(p_type text, p_id bigint, p_days int)
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare uid uuid; until timestamptz;
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_days not in (0, 7, 30) then raise exception '정지 기간은 7일·30일 중에서 골라 주세요.'; end if;
+  if p_type = 'post' then select author_id into uid from posts where id = p_id;
+  elsif p_type = 'comment' then select author_id into uid from comments where id = p_id;
+  else raise exception '알 수 없는 대상이에요.'; end if;
+  if uid is null then raise exception '글쓴이를 찾을 수 없어요. 지워진 글일 수 있어요.'; end if;
+  if exists (select 1 from profiles where id = uid and role = 'admin') then raise exception '운영진은 정지할 수 없어요.'; end if;
+  update profiles set banned_until = case when p_days = 0 then null else now() + make_interval(days => p_days) end
+    where id = uid returning banned_until into until;
+  return until;
+end $$;
+
 -- 운영진 화면용: 신고 목록에 대상 글 제목·댓글 내용을 붙여 준다.
 create or replace function public.admin_reports()
 returns table (id bigint, target_type text, target_id bigint, reason text, status text, created_at timestamptz,
@@ -336,10 +441,10 @@ end $$;
 
 -- 함수 실행 권한
 revoke execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.my_profile from public, anon;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.my_profile from public, anon;
 grant execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.my_profile to authenticated;
-grant execute on function public.is_admin, public.is_expert to anon, authenticated;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.my_profile to authenticated;
+grant execute on function public.is_admin, public.is_expert, public.is_banned, public.has_profanity, public.clean_text to anon, authenticated;
 
 -- ───────── 첫 운영진 지정 (대표님이 카카오로 한 번 로그인한 뒤, 아래 한 줄의 닉네임을 바꿔 실행) ─────────
 -- update public.profiles set role = 'admin' where nickname = '입주민0000';

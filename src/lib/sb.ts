@@ -13,7 +13,13 @@ export const sb = (): SupabaseClient => {
   return client;
 };
 
-export interface Profile { id: string; nickname: string; role: 'member' | 'expert' | 'admin'; expert_field: string | null; sido: string | null; sigungu: string | null }
+export interface Profile { id: string; nickname: string; role: 'member' | 'expert' | 'admin'; expert_field: string | null; sido: string | null; sigungu: string | null; banned_until: string | null }
+
+/** 글쓰기 정지 중이면 풀리는 시각, 아니면 null */
+export const bannedUntil = (p: Profile | null): Date | null => {
+  const t = p?.banned_until ? new Date(p.banned_until) : null;
+  return t && t.getTime() > Date.now() ? t : null;
+};
 
 export const currentUser = async (): Promise<User | null> => {
   if (!READY) return null;

@@ -91,6 +91,39 @@ const PII: { re: RegExp; label: string }[] = [
 ];
 export const findPII = (s: string): string[] => [...new Set(PII.filter((p) => p.re.test(s)).map((p) => p.label))];
 
+/* ───────── 욕설·비방 ─────────
+ * 욕설: 등록을 막는다. DB(supabase/schema.sql 의 has_profanity)에도 같은 목록이 있어 화면을 건너뛰어도 막힌다.
+ * 비난 표현: 막지 않고 부드럽게 바꾸도록 알린다(화면만).
+ * 목록을 바꾸면 schema.sql 도 함께 바꾼다(tests 가 대조한다). */
+export const PROFANITY = [
+  '씨발', '시발', '씨바', '씨빨', '씨팔', '시팔', 'ㅅㅂ', 'ㅆㅂ', 'ㅆㅃ', '썅', '쌍년', '쌍놈',
+  '개새끼', '개새기', '개색기', '개색히', '개세끼', '새끼야', '병신', '븅신', '빙신', '등신',
+  '좆', '존나', 'ㅈㄴ', '지랄', 'ㅈㄹ', '미친놈', '미친년', '미친새끼', '또라이', '엠창', '느금마', '니애미', '니미럴',
+  '호로새끼', '후레자식', '개소리', '개같은', '찐따', '한남충', '김치녀', '맘충', '틀딱', '급식충', '창녀',
+] as const;
+/** 욕설로 오해받는 정상 낱말. 검사 전에 지운다. */
+export const PROFANITY_ALLOW = ['시발점', '시발역', '시발택시'] as const;
+/** 띄어쓰기는 남기고 숫자·기호를 지운다('시1발', '시.발' 도 잡는다). DB 의 clean_text 와 같다. */
+export const cleanText = (s: string): string => s.toLowerCase().replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z\s]/g, '');
+export const findProfanity = (s: string): string[] => {
+  let t = cleanText(s);
+  for (const w of PROFANITY_ALLOW) t = t.replaceAll(w, '');
+  return PROFANITY.filter((w) => t.includes(w));
+};
+
+export const HARSH = ['미친', '쓰레기', '무능', '사기꾼', '도둑놈', '꺼져', '닥쳐', '한심', '멍청', '극혐', '역겹', '저질', '양아치', '개념없', '개념 없'] as const;
+export const findHarsh = (s: string): string[] => HARSH.filter((w) => s.includes(w));
+
+/** 신고가 이만큼 쌓이면 운영진 확인 전까지 자동으로 숨긴다(DB settings.report_hide_threshold 기본값과 같다). */
+export const REPORT_HIDE_THRESHOLD = 3;
+/** 운영진이 줄 수 있는 글쓰기 정지 기간(일). 0 = 정지 풀기 */
+export const BAN_DAYS = [7, 30] as const;
+
+/** 공감 약속(글쓰기·댓글 화면) */
+export const PLEDGE = '이웃을 존중하고, 사람이 아닌 문제에 대해 해결을 바라며 씁니다.';
+/** 글쓰기 틀 */
+export const WRITE_TEMPLATE = '■ 어떤 일이 있었나요?\n\n\n■ 어떤 점이 힘든가요?\n\n\n■ 어떻게 되면 좋겠어요?\n';
+
 /** 운영 문구 금지어(과장·보장 표현). 사이트가 직접 쓰는 문구에만 적용한다. */
 export const BANNED = ['최저', '최고', '최다', 'No.1', '100%', '무조건', '보장'] as const;
 export const findBanned = (s: string): string[] => BANNED.filter((w) => s.includes(w));

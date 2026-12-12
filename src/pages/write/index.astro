@@ -1,7 +1,7 @@
 ---
 /* 이야기 쓰기 / 고치기(?edit=id). 로그인 필요. */
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
+import { CATEGORIES, SIDO, LIMITS, PLEDGE } from '../../lib/rules';
 ---
 <BaseLayout title="이야기 쓰기" noindex>
   <div class="wrap narrow">
@@ -20,8 +20,8 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
         <input class="in" id="title" name="title" maxlength={LIMITS.title[1]} placeholder="예: 지하주차장 누수, 3년째 그대로예요" required />
       </div>
       <div class="field">
-        <label for="body">내용</label>
-        <textarea class="ta" id="body" name="body" maxlength={LIMITS.body[1]} required placeholder="언제부터, 어떤 일이 있었는지, 관리사무소나 입주자대표회의에는 어떻게 이야기했는지 적어 주시면 다른 입주민과 전문가가 돕기 쉬워요."></textarea>
+        <div class="lbrow"><label for="body">내용</label><button class="b ghost sm" type="button" data-tpl>질문 틀로 쓰기</button></div>
+        <textarea class="ta" id="body" name="body" maxlength={LIMITS.body[1]} required placeholder="어떤 일이 있었나요? → 어떤 점이 힘든가요? → 어떻게 되면 좋겠어요? 이 순서로 적어 주시면 다른 입주민과 전문가가 돕기 쉬워요."></textarea>
         <div class="count" data-count>0 / {LIMITS.body[1]}</div>
       </div>
       <div class="row2">
@@ -38,7 +38,8 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
         <label for="apt">아파트 이름 <span class="hint">(선택)</span></label>
         <input class="in" id="apt" name="apt_name" maxlength={LIMITS.apt[1]} placeholder="밝히고 싶지 않으면 비워 두세요" />
       </div>
-      <p class="notice info small">동·호수, 실명, 전화번호, 특정인을 알아볼 수 있는 내용은 쓰지 말아 주세요. 다른 사람을 비방하는 글은 운영 원칙에 따라 숨겨질 수 있어요.</p>
+      <p class="notice info small">동·호수, 실명, 전화번호, 특정인을 알아볼 수 있는 내용은 쓰지 말아 주세요. 욕설이 담긴 글은 올라가지 않고, 신고가 3건 쌓인 글은 운영진 확인 전까지 숨겨져요. <a href="/rules/">운영 원칙</a></p>
+      <label class="pledge"><input type="checkbox" name="pledge" /> <span><b>공감 약속</b> · {PLEDGE}</span></label>
       <p class="msg" data-msg hidden></p>
       <div><button class="b pri" type="submit" data-submit style="min-height:52px;padding:0 28px">이야기 올리기</button></div>
     </form>
@@ -46,9 +47,9 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
 </BaseLayout>
 
 <script>
-  import { READY, sb, currentUser, myProfile, errText, loginKakao } from '../../lib/sb';
+  import { READY, sb, currentUser, myProfile, bannedUntil, errText, loginKakao } from '../../lib/sb';
   import { h, setMsg } from '../../lib/dom';
-  import { CATEGORIES, LIMITS, checkLength, findPII } from '../../lib/rules';
+  import { CATEGORIES, LIMITS, WRITE_TEMPLATE, checkLength, findPII, findProfanity, findHarsh } from '../../lib/rules';
   import { notReadyBox } from '../../lib/ui';
 
   const gate = document.querySelector<HTMLElement>('[data-gate]')!;
@@ -61,6 +62,12 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
   const body = el<HTMLTextAreaElement>('body');
   const counter = document.querySelector<HTMLElement>('[data-count]')!;
   body.addEventListener('input', () => { counter.textContent = `${body.value.length} / ${LIMITS.body[1]}`; });
+  document.querySelector('[data-tpl]')!.addEventListener('click', () => {
+    if (body.value.trim() && !confirm('지금 쓴 내용 아래에 질문 틀을 붙일까요?')) return;
+    body.value = body.value.trim() ? `${body.value.trimEnd()}\n\n${WRITE_TEMPLATE}` : WRITE_TEMPLATE;
+    body.dispatchEvent(new Event('input'));
+    body.focus();
+  });
   form.querySelectorAll<HTMLInputElement>('input[name=category]').forEach((r) => r.addEventListener('change', () => {
     document.querySelector('[data-cat-desc]')!.textContent = CATEGORIES.find((c) => c.v === r.value)?.desc ?? '';
   }));
@@ -71,6 +78,12 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
     if (!user) {
       gate.append(h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 10px' }, '이야기를 쓰려면 로그인이 필요해요. 카카오로 간편하게 시작하세요.'),
         h('button', { class: 'b pri', type: 'button', onclick: () => loginKakao(location.pathname + location.search) }, '카카오로 시작하기')));
+      return;
+    }
+    const me = await myProfile();
+    const ban = bannedUntil(me);
+    if (ban) {
+      gate.append(h('div', { class: 'empty' }, `운영 원칙 위반으로 ${ban.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}까지 글쓰기가 멈춰 있어요. 이야기를 읽고 공감하는 것은 그대로 할 수 있어요.`));
       return;
     }
     if (editId) {
@@ -89,7 +102,6 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
       el<HTMLInputElement>('sigungu').value = data.sigungu ?? '';
       body.dispatchEvent(new Event('input'));
     } else {
-      const me = await myProfile();
       if (me?.sido) el<HTMLSelectElement>('sido').value = me.sido;
       if (me?.sigungu) el<HTMLInputElement>('sigungu').value = me.sigungu;
     }
@@ -103,7 +115,13 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
     const row = { category: v('category'), title: v('title'), body: v('body'), apt_name: v('apt_name') || null, sido: v('sido') || null, sigungu: v('sigungu') || null };
     const err = checkLength('제목', row.title, LIMITS.title) ?? checkLength('내용', row.body, LIMITS.body);
     if (err) return setMsg(msg, err, 'err');
-    const pii = findPII(`${row.title}\n${row.body}\n${row.apt_name ?? ''}`);
+    const all = `${row.title}\n${row.body}\n${row.apt_name ?? ''}`;
+    const bad = findProfanity(all);
+    if (bad.length) return setMsg(msg, `욕설이나 모욕적인 표현(${bad.join(', ')})이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.`, 'err');
+    if (!fd.get('pledge')) return setMsg(msg, '공감 약속에 체크해 주세요.', 'err');
+    const harsh = findHarsh(all);
+    if (harsh.length && !confirm(`'${harsh.join("', '")}' 같은 표현이 보여요.\n사람보다 문제에 집중해 부드럽게 바꾸면 더 많은 공감을 받아요.\n그대로 올릴까요?`)) return;
+    const pii = findPII(all);
     if (pii.length && !confirm(`${pii.join(', ')}(으)로 보이는 내용이 있어요. 다른 사람이 볼 수 있으니 지우는 것을 권해요.\n그대로 올릴까요?`)) return;
     submit.disabled = true;
     const res = editId
@@ -114,3 +132,9 @@ import { CATEGORIES, SIDO, LIMITS } from '../../lib/rules';
     location.href = `/story/?id=${res.data.id}`;
   });
 </script>
+
+<style>
+  .lbrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pledge { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius); background: var(--priSoft); cursor: pointer; line-height: 1.6; }
+  .pledge input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--brand); flex: none; }
+</style>

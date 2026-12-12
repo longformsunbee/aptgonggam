@@ -10,9 +10,9 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 </BaseLayout>
 
 <script>
-  import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, errText, type PostRow } from '../../lib/sb';
+  import { READY, sb, POST_COLS, getThreshold, currentUser, myProfile, bannedUntil, errText, type PostRow } from '../../lib/sb';
   import { h, setMsg } from '../../lib/dom';
-  import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, timeAgo } from '../../lib/rules';
+  import { CATEGORIES, COMMENT_KINDS, STATUSES, LIMITS, labelOf, checkLength, findPII, findProfanity, findHarsh, timeAgo } from '../../lib/rules';
   import { statusBadge, where, meter, authorName, emptyBox, notReadyBox } from '../../lib/ui';
 
   interface CommentRow { id: number; kind: string; body: string; created_at: string; hidden: boolean; author_id: string; author: PostRow['author'] }
@@ -127,6 +127,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
     let form: HTMLElement;
     if (!user) {
       form = h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 8px' }, '로그인하면 사례와 경험을 나눌 수 있어요.'), h('button', { class: 'b pri sm', type: 'button', onclick: toLogin }, '카카오로 로그인'));
+    } else if (bannedUntil(me)) {
+      form = h('div', { class: 'empty' }, `운영 원칙 위반으로 ${bannedUntil(me)!.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}까지 댓글을 쓸 수 없어요.`);
     } else {
       const kinds = COMMENT_KINDS.filter((k) => k.v !== 'expert' || me?.role === 'expert' || me?.role === 'admin');
       const sel = h('select', { class: 'sel', 'aria-label': '댓글 종류' }, ...kinds.map((k) => h('option', { value: k.v }, k.label))) as HTMLSelectElement;
@@ -135,12 +137,17 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       ta.style.minHeight = '110px';
       const msg = h('p', { class: 'msg', hidden: true });
       const send = h('button', { class: 'b pri', type: 'submit' }, '댓글 남기기') as HTMLButtonElement;
-      form = h('form', { class: 'cform' }, h('div', { class: 'row2' }, sel), ta, msg, h('div', {}, send));
+      form = h('form', { class: 'cform' }, h('div', { class: 'row2' }, sel), ta,
+        h('p', { class: 'hint', style: 'margin:0' }, '따뜻한 한마디가 해결의 시작이에요. 사람이 아닌 문제에 대해 이야기해 주세요.'), msg, h('div', {}, send));
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const body = ta.value;
         const err = checkLength('댓글', body, LIMITS.comment);
         if (err) return setMsg(msg, err, 'err');
+        const bad = findProfanity(body);
+        if (bad.length) return setMsg(msg, `욕설이나 모욕적인 표현(${bad.join(', ')})이 있어 올릴 수 없어요.`, 'err');
+        const harsh = findHarsh(body);
+        if (harsh.length && !confirm(`'${harsh.join("', '")}' 같은 표현이 보여요.\n부드럽게 바꾸면 글쓴이에게 더 힘이 돼요. 그대로 올릴까요?`)) return;
         const pii = findPII(body);
         if (pii.length && !confirm(`${pii.join(', ')}로 보이는 내용이 있어요. 그대로 올릴까요?`)) return;
         send.disabled = true;
