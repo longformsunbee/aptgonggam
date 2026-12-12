@@ -91,6 +91,7 @@ const rateHref = geumriLink('/', 'home_widget');
       u.searchParams.set('utm_source', 'gonggam');
       u.searchParams.set('utm_medium', 'home_widget');
       a.href = u.href;
+      box.dataset.n = String(d.items.length);
       box.replaceChildren(...d.items.map((i) => h('span', { class: 'rate-i' },
         h('span', { class: 'rate-n' }, i.name),
         h('b', { class: 'rate-v' }, fmtRate(i.value)),
@@ -157,16 +158,21 @@ const rateHref = geumriLink('/', 'home_widget');
   .rate-logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 900; font-size: 1rem; color: var(--gn-ink); }
   .rate-mark { width: 1.5rem; height: 1.5rem; border-radius: 7px; background: var(--gn-brand); color: var(--gn-priInk); display: grid; place-items: center; font-size: .8125rem; }
   .rate-t { font-size: .8125rem; font-weight: 500; color: var(--gn-sub); }
-  .rate-items { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
-  .rate-fallback { color: var(--gn-pri); font-weight: 700; }
-  .rate-items :global(.rate-i) { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; padding: 8px 12px; background: var(--gn-card); border-radius: 10px; }
+  .rate-h { flex: 1; }
+  /* 금리 개수에 맞춰 빈칸 없이 채운다: 3개 → 1열/3열, 4개 → 1열/2열/4열 */
+  .rate-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; flex-basis: 100%; order: 3; min-width: 0; }
+  @media (min-width: 560px) { .rate-items[data-n="2"], .rate-items[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 821px) { .rate-items[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .rate-items[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .rate-fallback { grid-column: 1 / -1; color: var(--gn-pri); font-weight: 700; }
+  .rate-items :global(.rate-i) { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; padding: 10px 14px; background: var(--gn-card); border-radius: 10px; }
+  .rate-items :global(.rate-v) { margin-left: auto; }
   .rate-items :global(.rate-n) { color: var(--gn-sub); font-size: .8125rem; }
-  .rate-items :global(.rate-v) { color: var(--gn-ink); font-weight: 800; font-size: 1.0625rem; }
-  .rate-items :global(.rate-c) { font-size: .75rem; color: var(--gn-sub); }
+  .rate-items :global(.rate-v) { color: var(--gn-ink); font-weight: 800; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+  .rate-items :global(.rate-c) { font-size: .75rem; color: var(--gn-sub); min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; }
   .rate-items :global(.rate-c.up) { color: var(--gn-up); }
   .rate-items :global(.rate-c.down) { color: var(--gn-down); }
   .rate-go { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--gn-pri); color: var(--gn-priInk); font-weight: 700; font-size: .875rem; white-space: nowrap; }
-  @media (max-width: 900px) { .rate-items { flex-basis: 100%; order: 3; } .rate-h { flex: 1; } }
   .how { margin-top: 56px; }
   .how ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .how li { display: grid; gap: 6px; align-content: start; padding: 18px; background: var(--muted); border-radius: var(--radius); }

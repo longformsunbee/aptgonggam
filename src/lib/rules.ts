@@ -190,7 +190,7 @@ export function parseIndicators(j: unknown): { url: string; items: Indicator[] }
   const items = o.items
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
     .filter((x) => typeof x.name === 'string' && typeof x.value === 'number' && Number.isFinite(x.value))
-    .slice(0, 3)
+    .slice(0, 4)
     .map((x) => ({
       id: String(x.id ?? ''),
       name: String(x.name).slice(0, 20),

@@ -171,3 +171,10 @@ describe('사이트 문구 금지어', () => {
     expect(findBanned(text)).toEqual([]);
   });
 });
+
+describe('금리 위젯 개수', () => {
+  it('금리는 최대 4개까지 보여 준다', () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, name: `금리${i}`, value: 3 + i / 10 }));
+    expect(parseIndicators({ items })?.items.length).toBe(4);
+  });
+});
