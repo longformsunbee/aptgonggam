@@ -11,6 +11,7 @@ export const MAIN_NAV = [
   { href: 'stories/', label: '이야기' },
   { href: 'solved/', label: '해결된 이야기' },
   { href: 'expert/', label: '전문가 참여' },
+  { href: 'together/', label: '함께 만들기' },
   { href: 'about/', label: '아파트공감 소개' },
 ] as const;
 

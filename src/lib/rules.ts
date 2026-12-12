@@ -52,7 +52,19 @@ export const LIMITS = {
   comment: [2, 2000],
   nickname: [2, 16],
   report: [2, 300],
+  suggestTitle: [4, 80],
+  suggestBody: [10, 2000],
+  reply: [0, 2000],
 } as const;
+
+/** 함께 만들기(사이트에 바라는 점) 처리 단계. DB suggestions.status 와 같다. */
+export const SUGGEST_STATUSES = [
+  { v: 'received', label: '접수', tone: 'pri' },
+  { v: 'reviewing', label: '검토 중', tone: 'acc' },
+  { v: 'done', label: '반영했어요', tone: 'ok' },
+  { v: 'later', label: '다음에 할게요', tone: '' },
+] as const;
+export type SuggestStatus = (typeof SUGGEST_STATUSES)[number]['v'];
 
 export const labelOf = <T extends { v: string; label: string }>(list: readonly T[], v: string | null | undefined): string =>
   list.find((x) => x.v === v)?.label ?? '';

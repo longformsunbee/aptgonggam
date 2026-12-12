@@ -1,0 +1,196 @@
+---
+/* 함께 만들기: 아파트공감에 바라는 점. 누구나 보고 공감하고, 운영진이 단계·답변을 단다. */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { LIMITS, SUGGEST_STATUSES } from '../../lib/rules';
+---
+<BaseLayout title="함께 만들기" description="아파트공감은 입주민과 함께 만들어 가요. 있었으면 하는 기능과 좋은 생각을 들려주세요.">
+  <div class="wrap narrow">
+    <header class="page-head">
+      <h1>함께 만들기</h1>
+      <p>아파트공감은 입주민과 함께 만들어 가요. 있었으면 하는 기능, 아쉬운 점, 좋은 생각을 들려주세요. 공감이 많은 의견부터 운영진이 살펴보고 답할게요.</p>
+    </header>
+
+    <section class="sg-write" aria-label="바라는 점 쓰기">
+      <div data-gate></div>
+      <form class="form" data-form hidden novalidate>
+        <div class="field">
+          <label for="sg-title">한 줄로 적어 주세요</label>
+          <input class="in" id="sg-title" name="title" maxlength={LIMITS.suggestTitle[1]} placeholder="예: 우리 지역 이야기만 모아 보는 기능이 있으면 좋겠어요" />
+        </div>
+        <div class="field">
+          <label for="sg-body">자세히</label>
+          <textarea class="ta" id="sg-body" name="body" maxlength={LIMITS.suggestBody[1]} placeholder="어떤 점이 불편했는지, 어떻게 바뀌면 좋을지 적어 주세요."></textarea>
+        </div>
+        <p class="msg" data-msg hidden></p>
+        <div><button class="b pri" type="submit" data-submit>바라는 점 남기기</button></div>
+      </form>
+    </section>
+
+    <nav class="filters sg-filters" aria-label="보기">
+      <select class="sel" data-sort aria-label="정렬">
+        <option value="empathy">공감 많은 순</option>
+        <option value="new">최신 순</option>
+      </select>
+      <select class="sel" data-status aria-label="처리 단계">
+        <option value="">모든 단계</option>
+        {SUGGEST_STATUSES.map((s) => <option value={s.v}>{s.label}</option>)}
+      </select>
+    </nav>
+    <ul class="sg-list" data-list><li class="empty">불러오는 중…</li></ul>
+  </div>
+</BaseLayout>
+
+<script>
+  import { READY, sb, currentUser, myProfile, bannedUntil, errText, loginKakao } from '../../lib/sb';
+  import { h, setMsg } from '../../lib/dom';
+  import { LIMITS, SUGGEST_STATUSES, checkLength, findPII, findProfanity, findHarsh, timeAgo } from '../../lib/rules';
+  import { notReadyBox } from '../../lib/ui';
+
+  interface Row {
+    id: number; title: string; body: string; status: string; reply: string | null; replied_at: string | null;
+    hidden: boolean; empathy_count: number; created_at: string; author_id: string;
+    author: { nickname: string } | null;
+  }
+  const COLS = 'id, title, body, status, reply, replied_at, hidden, empathy_count, created_at, author_id, author:profiles!suggestions_author_id_fkey(nickname)';
+
+  const gate = document.querySelector<HTMLElement>('[data-gate]')!;
+  const form = document.querySelector<HTMLFormElement>('[data-form]')!;
+  const msg = document.querySelector<HTMLElement>('[data-msg]')!;
+  const submit = document.querySelector<HTMLButtonElement>('[data-submit]')!;
+  const list = document.querySelector<HTMLElement>('[data-list]')!;
+  const sortSel = document.querySelector<HTMLSelectElement>('[data-sort]')!;
+  const statusSel = document.querySelector<HTMLSelectElement>('[data-status]')!;
+  const here = location.pathname;
+
+  let userId: string | null = null;
+  let isAdmin = false;
+  let mine = new Set<number>();
+
+  const badge = (v: string) => {
+    const s = SUGGEST_STATUSES.find((x) => x.v === v) ?? SUGGEST_STATUSES[0];
+    return h('span', { class: `badge ${s.tone}` }, s.label);
+  };
+
+  const heart = (r: Row) => {
+    const on = mine.has(r.id);
+    const btn = h('button', { class: 'sg-heart', type: 'button', 'aria-pressed': String(on), 'aria-label': `공감 ${r.empathy_count}` },
+      h('span', { 'aria-hidden': 'true' }, on ? '♥' : '♡'), h('span', {}, `공감 ${r.empathy_count}`)) as HTMLButtonElement;
+    btn.addEventListener('click', async () => {
+      if (!userId) return loginKakao(here);
+      btn.disabled = true;
+      const res = mine.has(r.id)
+        ? await sb().from('suggestion_empathies').delete().eq('suggestion_id', r.id).eq('user_id', userId)
+        : await sb().from('suggestion_empathies').insert({ suggestion_id: r.id });
+      btn.disabled = false;
+      if (res.error) return alert(errText(res.error));
+      load();
+    });
+    return btn;
+  };
+
+  const item = (r: Row) => h('li', { class: 'sg-item' },
+    h('div', { class: 'top' }, badge(r.status), r.hidden ? h('b', { class: 'hid' }, '숨김') : null,
+      h('span', { class: 'when' }, `${r.author?.nickname ?? '탈퇴한 회원'} · ${timeAgo(r.created_at)}`)),
+    h('h2', {}, r.title),
+    h('p', { class: 'text' }, r.body),
+    r.reply ? h('div', { class: 'sg-reply' }, h('b', {}, '운영진 답변'), r.replied_at ? h('span', { class: 'when' }, ` · ${timeAgo(r.replied_at)}`) : null, h('p', {}, r.reply)) : null,
+    h('div', { class: 'acts' }, heart(r),
+      h('span', { class: 'sp' }),
+      r.author_id === userId && r.status === 'received' ? h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+        if (!confirm('이 글을 지울까요?')) return;
+        const { error } = await sb().from('suggestions').delete().eq('id', r.id);
+        if (error) alert(errText(error)); else load();
+      } }, '지우기') : null,
+      isAdmin ? h('a', { class: 'b ghost sm', href: '/admin/#suggest' }, '답하기') : null,
+      r.author_id !== userId ? h('button', { class: 'b ghost sm', type: 'button', onclick: async () => {
+        if (!userId) return loginKakao(here);
+        const reason = prompt('신고 사유를 적어 주세요. (예: 욕설, 광고)');
+        if (reason == null) return;
+        const lenErr = checkLength('신고 사유', reason, LIMITS.report);
+        if (lenErr) return alert(lenErr);
+        const { error } = await sb().from('reports').insert({ target_type: 'suggestion', target_id: r.id, reason: reason.trim() });
+        alert(error ? errText(error) : '신고를 받았어요. 운영진이 확인할게요.');
+      } }, '신고') : null));
+
+  const load = async () => {
+    let q = sb().from('suggestions').select(COLS);
+    if (statusSel.value) q = q.eq('status', statusSel.value);
+    q = sortSel.value === 'new'
+      ? q.order('created_at', { ascending: false })
+      : q.order('empathy_count', { ascending: false }).order('created_at', { ascending: false });
+    const { data, error } = await q.limit(100);
+    if (error) { list.replaceChildren(h('li', { class: 'empty' }, '불러오지 못했어요. 잠시 후 새로고침해 주세요.')); return; }
+    const rows = (data ?? []) as unknown as Row[];
+    if (userId && rows.length) {
+      const { data: em } = await sb().from('suggestion_empathies').select('suggestion_id').in('suggestion_id', rows.map((r) => r.id));
+      mine = new Set((em ?? []).map((e: { suggestion_id: number }) => e.suggestion_id));
+    }
+    list.replaceChildren(...(rows.length ? rows.map(item)
+      : [h('li', { class: 'empty' }, statusSel.value ? '이 단계의 글이 아직 없어요.' : '첫 번째 바라는 점을 남겨 주세요. 작은 생각도 좋아요.')]));
+  };
+
+  sortSel.addEventListener('change', load);
+  statusSel.addEventListener('change', load);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const title = String(fd.get('title') ?? '').trim();
+    const body = String(fd.get('body') ?? '').trim();
+    const err = checkLength('한 줄 요약', title, LIMITS.suggestTitle) ?? checkLength('내용', body, LIMITS.suggestBody);
+    if (err) return setMsg(msg, err, 'err');
+    const all = `${title}\n${body}`;
+    const bad = findProfanity(all);
+    if (bad.length) return setMsg(msg, `욕설이나 모욕적인 표현(${bad.join(', ')})이 있어 올릴 수 없어요.`, 'err');
+    const harsh = findHarsh(all);
+    if (harsh.length && !confirm(`'${harsh.join("', '")}' 같은 표현이 보여요.\n부드럽게 바꾸면 더 많은 공감을 받아요. 그대로 올릴까요?`)) return;
+    const pii = findPII(all);
+    if (pii.length && !confirm(`${pii.join(', ')}(으)로 보이는 내용이 있어요. 그대로 올릴까요?`)) return;
+    submit.disabled = true;
+    const { error } = await sb().from('suggestions').insert({ title, body });
+    submit.disabled = false;
+    if (error) return setMsg(msg, errText(error), 'err');
+    form.reset();
+    setMsg(msg, '고마워요! 남겨 주신 생각이 목록에 올라갔어요.', 'ok');
+    sortSel.value = 'new'; statusSel.value = '';
+    load();
+  });
+
+  (async () => {
+    if (!READY) { gate.append(notReadyBox()); list.replaceChildren(); return; }
+    const user = await currentUser();
+    userId = user?.id ?? null;
+    if (!user) {
+      gate.append(h('div', { class: 'empty' }, h('p', { style: 'margin:0 0 10px' }, '로그인하면 바라는 점을 남기고 공감할 수 있어요.'),
+        h('button', { class: 'b pri', type: 'button', onclick: () => loginKakao(here) }, '카카오로 시작하기')));
+    } else {
+      const me = await myProfile();
+      isAdmin = me?.role === 'admin';
+      const ban = bannedUntil(me);
+      if (ban) gate.append(h('div', { class: 'empty' }, `운영 원칙 위반으로 ${ban.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}까지 글쓰기가 멈춰 있어요.`));
+      else form.hidden = false;
+    }
+    await load();
+  })().catch(() => list.replaceChildren(h('li', { class: 'empty' }, '불러오지 못했어요. 잠시 후 새로고침해 주세요.')));
+</script>
+
+<style is:global>
+  .sg-write { margin-bottom: 24px; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .sg-write .ta { min-height: 110px; }
+  .sg-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+  .sg-filters .sel { width: auto; }
+  .sg-list { list-style: none; padding: 0; margin: 0 0 40px; display: grid; gap: 12px; }
+  .sg-item { display: grid; gap: 8px; padding: 18px 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .sg-item .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sg-item .when { color: var(--sub); font-size: .8125rem; }
+  .sg-item h2 { font-size: 1.125rem; margin: 0; }
+  .sg-item .text { margin: 0; white-space: pre-wrap; line-height: 1.7; }
+  .sg-reply { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--okSoft); }
+  .sg-reply b { color: var(--ok); }
+  .sg-reply p { margin: 6px 0 0; white-space: pre-wrap; }
+  .sg-item .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sg-item .acts .sp { flex: 1; }
+  .sg-heart { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: var(--radius-pill); border: 2px solid var(--brand); background: var(--card); color: var(--pri); font: 700 .9375rem var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .sg-heart[aria-pressed="true"] { background: var(--brand); color: #fff; }
+  .hid { color: var(--danger); }
+</style>

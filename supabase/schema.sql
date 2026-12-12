@@ -110,12 +110,38 @@ create table if not exists public.expert_applications (
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
   reporter_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
-  target_type text not null check (target_type in ('post', 'comment')),
+  target_type text not null check (target_type in ('post', 'comment', 'suggestion')),
   target_id bigint not null,
   reason text not null check (char_length(btrim(reason)) between 2 and 300),
   status text not null default 'open' check (status in ('open', 'done')),
   created_at timestamptz not null default now(),
   unique (reporter_id, target_type, target_id)
+);
+-- 예전에 만든 DB 에도 '함께 만들기' 신고를 받을 수 있게 조건을 바꾼다
+alter table public.reports drop constraint if exists reports_target_type_check;
+alter table public.reports add constraint reports_target_type_check check (target_type in ('post', 'comment', 'suggestion'));
+
+-- ───────── 함께 만들기 (사이트에 바라는 점) ─────────
+-- 누구나 보고 공감할 수 있고, 운영진이 단계(접수·검토 중·반영했어요·다음에 할게요)와 답변을 단다.
+create table if not exists public.suggestions (
+  id bigint generated always as identity primary key,
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 4 and 80),
+  body text not null check (char_length(btrim(body)) between 10 and 2000),
+  status text not null default 'received' check (status in ('received', 'reviewing', 'done', 'later')),
+  reply text check (reply is null or char_length(reply) <= 2000),
+  replied_at timestamptz,
+  hidden boolean not null default false,
+  empathy_count int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists suggestions_list_idx on public.suggestions (hidden, empathy_count desc, created_at desc);
+
+create table if not exists public.suggestion_empathies (
+  suggestion_id bigint not null references public.suggestions (id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (suggestion_id, user_id)
 );
 
 -- ───────── 집계·자동 상태 (트리거) ─────────
@@ -214,6 +240,10 @@ begin
     if public.has_profanity(new.title || ' ' || new.body || ' ' || coalesce(new.apt_name, '')) then
       raise exception '욕설이나 모욕적인 표현이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.';
     end if;
+  elsif tg_table_name = 'suggestions' then
+    if public.has_profanity(new.title || ' ' || new.body) then
+      raise exception '욕설이나 모욕적인 표현이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.';
+    end if;
   elsif public.has_profanity(new.body) then
     raise exception '욕설이나 모욕적인 표현이 있어 올릴 수 없어요. 고쳐서 다시 올려 주세요.';
   end if;
@@ -221,6 +251,9 @@ begin
 end $$;
 drop trigger if exists posts_content_trg on public.posts;
 create trigger posts_content_trg before insert or update of title, body, apt_name on public.posts
+  for each row execute function public.check_content();
+drop trigger if exists suggestions_content_trg on public.suggestions;
+create trigger suggestions_content_trg before insert or update of title, body on public.suggestions
   for each row execute function public.check_content();
 drop trigger if exists comments_content_trg on public.comments;
 create trigger comments_content_trg before insert or update of body on public.comments
@@ -247,6 +280,7 @@ begin
     where target_type = new.target_type and target_id = new.target_id and status = 'open';
   if n >= coalesce(th, 3) then
     if new.target_type = 'post' then update posts set hidden = true where id = new.target_id and not hidden;
+    elsif new.target_type = 'suggestion' then update suggestions set hidden = true where id = new.target_id and not hidden;
     else update comments set hidden = true where id = new.target_id and not hidden; end if;
   end if;
   return null;
@@ -263,10 +297,12 @@ alter table public.empathies enable row level security;
 alter table public.comments enable row level security;
 alter table public.expert_applications enable row level security;
 alter table public.reports enable row level security;
+alter table public.suggestions enable row level security;
+alter table public.suggestion_empathies enable row level security;
 
 -- 표 전체 권한을 거두고 필요한 칸만 다시 준다(칸 단위 권한).
 revoke all on public.profiles, public.settings, public.posts, public.empathies, public.comments,
-  public.expert_applications, public.reports from anon, authenticated;
+  public.expert_applications, public.reports, public.suggestions, public.suggestion_empathies from anon, authenticated;
 
 -- profiles: 닉네임·역할·전문 분야만 공개. 지역은 본인만(my_profile 함수).
 grant select (id, nickname, role, expert_field) on public.profiles to anon, authenticated;
@@ -341,6 +377,47 @@ create policy reports_insert on public.reports for insert to authenticated with 
 drop policy if exists reports_read on public.reports;
 create policy reports_read on public.reports for select to authenticated using (public.is_admin());
 
+-- suggestions: 누구나 읽기(숨김 제외), 로그인한 사람이 자기 이름으로 쓰기, 접수 단계일 때만 본인이 고치고 지우기
+grant select on public.suggestions to anon, authenticated;
+grant insert (title, body) on public.suggestions to authenticated;
+grant update (title, body) on public.suggestions to authenticated;
+grant delete on public.suggestions to authenticated;
+drop policy if exists suggestions_read on public.suggestions;
+create policy suggestions_read on public.suggestions for select
+  using (not hidden or author_id = auth.uid() or public.is_admin());
+drop policy if exists suggestions_insert on public.suggestions;
+create policy suggestions_insert on public.suggestions for insert to authenticated
+  with check (author_id = auth.uid() and not public.is_banned());
+drop policy if exists suggestions_update_own on public.suggestions;
+create policy suggestions_update_own on public.suggestions for update to authenticated
+  using (author_id = auth.uid() and status = 'received') with check (author_id = auth.uid());
+drop policy if exists suggestions_delete_own on public.suggestions;
+create policy suggestions_delete_own on public.suggestions for delete to authenticated
+  using (author_id = auth.uid() and status = 'received');
+
+-- suggestion_empathies: 내 공감만 보이고, 내 이름으로만 누르고 취소
+grant select, insert, delete on public.suggestion_empathies to authenticated;
+drop policy if exists sugg_emp_read_own on public.suggestion_empathies;
+create policy sugg_emp_read_own on public.suggestion_empathies for select to authenticated using (user_id = auth.uid());
+drop policy if exists sugg_emp_insert_own on public.suggestion_empathies;
+create policy sugg_emp_insert_own on public.suggestion_empathies for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.suggestions s where s.id = suggestion_id and not s.hidden));
+drop policy if exists sugg_emp_delete_own on public.suggestion_empathies;
+create policy sugg_emp_delete_own on public.suggestion_empathies for delete to authenticated using (user_id = auth.uid());
+
+-- 함께 만들기 공감 수 집계
+create or replace function public.on_suggestion_empathy() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare sid bigint;
+begin
+  sid := coalesce(new.suggestion_id, old.suggestion_id);
+  update suggestions set empathy_count = (select count(*) from suggestion_empathies e where e.suggestion_id = sid) where id = sid;
+  return null;
+end $$;
+drop trigger if exists suggestion_empathy_trg on public.suggestion_empathies;
+create trigger suggestion_empathy_trg after insert or delete on public.suggestion_empathies
+  for each row execute function public.on_suggestion_empathy();
+
 -- ───────── 본인 정보 ─────────
 -- banned_until 을 더하면서 반환 모양이 바뀌어 한 번 지우고 다시 만든다
 drop function if exists public.my_profile();
@@ -371,6 +448,7 @@ begin
   if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
   if p_type = 'post' then update posts set hidden = p_hidden where id = p_id;
   elsif p_type = 'comment' then update comments set hidden = p_hidden where id = p_id;
+  elsif p_type = 'suggestion' then update suggestions set hidden = p_hidden where id = p_id;
   else raise exception '알 수 없는 대상이에요.'; end if;
 end $$;
 
@@ -414,12 +492,26 @@ begin
   if p_days not in (0, 7, 30) then raise exception '정지 기간은 7일·30일 중에서 골라 주세요.'; end if;
   if p_type = 'post' then select author_id into uid from posts where id = p_id;
   elsif p_type = 'comment' then select author_id into uid from comments where id = p_id;
+  elsif p_type = 'suggestion' then select author_id into uid from suggestions where id = p_id;
   else raise exception '알 수 없는 대상이에요.'; end if;
   if uid is null then raise exception '글쓴이를 찾을 수 없어요. 지워진 글일 수 있어요.'; end if;
   if exists (select 1 from profiles where id = uid and role = 'admin') then raise exception '운영진은 정지할 수 없어요.'; end if;
   update profiles set banned_until = case when p_days = 0 then null else now() + make_interval(days => p_days) end
     where id = uid returning banned_until into until;
   return until;
+end $$;
+
+-- 함께 만들기: 운영진이 단계와 답변을 단다
+create or replace function public.admin_reply_suggestion(p_id bigint, p_status text, p_reply text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
+  if p_status not in ('received', 'reviewing', 'done', 'later') then raise exception '알 수 없는 단계예요.'; end if;
+  if char_length(coalesce(p_reply, '')) > 2000 then raise exception '답변은 2000자까지 쓸 수 있어요.'; end if;
+  update suggestions set status = p_status, reply = nullif(btrim(coalesce(p_reply, '')), ''),
+    replied_at = case when nullif(btrim(coalesce(p_reply, '')), '') is null then null else now() end
+  where id = p_id;
+  if not found then raise exception '찾을 수 없는 글이에요.'; end if;
 end $$;
 
 -- 운영진 화면용: 신고 목록에 대상 글 제목·댓글 내용을 붙여 준다.
@@ -431,19 +523,20 @@ begin
   if not public.is_admin() then raise exception '운영진만 할 수 있어요.'; end if;
   return query
   select r.id, r.target_type, r.target_id, r.reason, r.status, r.created_at,
-         coalesce(p.id, c.post_id), left(coalesce(p.title, c.body), 80), coalesce(p.hidden, c.hidden)
+         coalesce(p.id, c.post_id), left(coalesce(p.title, c.body, s.title), 80), coalesce(p.hidden, c.hidden, s.hidden)
   from reports r
   left join posts p on r.target_type = 'post' and p.id = r.target_id
   left join comments c on r.target_type = 'comment' and c.id = r.target_id
+  left join suggestions s on r.target_type = 'suggestion' and s.id = r.target_id
   order by (r.status = 'open') desc, r.created_at desc
   limit 200;
 end $$;
 
 -- 함수 실행 권한
 revoke execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.my_profile from public, anon;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile from public, anon;
 grant execute on function public.admin_set_status, public.admin_set_hidden, public.admin_resolve_report,
-  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.my_profile to authenticated;
+  public.admin_review_expert, public.admin_set_threshold, public.admin_reports, public.admin_ban_author, public.admin_reply_suggestion, public.my_profile to authenticated;
 grant execute on function public.is_admin, public.is_expert, public.is_banned, public.has_profanity, public.clean_text to anon, authenticated;
 
 -- ───────── 첫 운영진 지정 (대표님이 카카오로 한 번 로그인한 뒤, 아래 한 줄의 닉네임을 바꿔 실행) ─────────

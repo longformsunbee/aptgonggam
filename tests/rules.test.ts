@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS } from '../src/lib/rules';
+import { autoStatus, progress, canAdminMove, checkLength, findPII, findBanned, safeNext, parseFilters, timeAgo, LIMITS, CATEGORIES, STATUSES, COMMENT_KINDS, SUGGEST_STATUSES, findProfanity, findHarsh, PROFANITY, PROFANITY_ALLOW, REPORT_HIDE_THRESHOLD, BAN_DAYS } from '../src/lib/rules';
 
 describe('해결 단계', () => {
   it('공감 기준을 넘으면 함께 해결 중으로', () => {
@@ -79,12 +79,15 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     for (const c of CATEGORIES) expect(sql).toContain(`'${c.v}'`);
     for (const s of STATUSES) expect(sql).toContain(`'${s.v}'`);
     for (const k of COMMENT_KINDS) expect(sql).toContain(`'${k.v}'`);
+    expect(sql).toContain(`status in (${SUGGEST_STATUSES.map((s) => `'${s.v}'`).join(', ')})`);
   });
   it('글자 수', () => {
     expect(sql).toContain(`title)) between ${LIMITS.title[0]} and ${LIMITS.title[1]}`);
     expect(sql).toContain(`body)) between ${LIMITS.body[0]} and ${LIMITS.body[1]}`);
     expect(sql).toContain(`body)) between ${LIMITS.comment[0]} and ${LIMITS.comment[1]}`);
     expect(sql).toContain(`nickname) between ${LIMITS.nickname[0]} and ${LIMITS.nickname[1]}`);
+    expect(sql).toContain(`body)) between ${LIMITS.suggestBody[0]} and ${LIMITS.suggestBody[1]}`);
+    expect(sql).toContain(`reply is null or char_length(reply) <= ${LIMITS.reply[1]}`);
   });
   it('욕설 목록·허용 낱말', () => {
     const arr = (tag: string) => {
@@ -99,7 +102,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(sql).toContain(`p_days not in (0, ${BAN_DAYS.join(', ')})`);
   });
   it('모든 표에 RLS', () => {
-    for (const t of ['profiles', 'settings', 'posts', 'empathies', 'comments', 'expert_applications', 'reports'])
+    for (const t of ['profiles', 'settings', 'posts', 'empathies', 'comments', 'expert_applications', 'reports', 'suggestions', 'suggestion_empathies'])
       expect(sql).toContain(`alter table public.${t} enable row level security`);
   });
 });

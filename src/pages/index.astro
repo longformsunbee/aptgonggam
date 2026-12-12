@@ -48,6 +48,14 @@ import { url } from '../lib/nav';
       </div>
       <Button href={url('expert/')} variant="pri">전문가 참여 신청</Button>
     </section>
+
+    <section class="expert-band together-band">
+      <div>
+        <h2>아파트공감, 함께 만들어요</h2>
+        <p>있었으면 하는 기능이나 좋은 생각을 들려주세요. 공감이 많은 의견부터 운영진이 답하고 반영해요.</p>
+      </div>
+      <Button href={url('together/')} variant="pri">바라는 점 남기기</Button>
+    </section>
   </div>
 </BaseLayout>
 
@@ -104,4 +112,5 @@ import { url } from '../lib/nav';
   .expert-band { margin-top: 40px; display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 24px; border-radius: var(--radius-lg); background: var(--okSoft); }
   .expert-band h2 { font-size: 1.25rem; margin-bottom: 4px; }
   .expert-band p { margin: 0; color: var(--sub); max-width: 60ch; }
+  .together-band { margin-top: 16px; background: var(--priSoft); }
 </style>
