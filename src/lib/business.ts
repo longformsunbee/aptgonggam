@@ -7,3 +7,4 @@ export const BUSINESS = [
   { k: '주소', v: '인천광역시 부평구 부평대로 144, 305호 (부평동, 신한타워)' },
 ] as const;
 export const PRIVACY_OFFICER = { name: '장선영', role: '대표' };
+export const CONTACT = { email: 'bankapt77@naver.com', phone: '010-4338-1447' };

@@ -1,7 +1,8 @@
 ---
 import Doc from '../../components/Doc.astro';
+import { CONTACT } from '../../lib/business';
 ---
-<Doc title="이용약관" updated="2026-12-10" draft>
+<Doc title="이용약관" updated="2026-12-11">
   <h2>제1조 목적</h2>
   <p>이 약관은 뱅크아파트공인중개사사무소(이하 ‘운영자’)가 제공하는 아파트공감(gonggam.bankapt.co.kr, 이하 ‘서비스’)의 이용 조건과 절차를 정합니다.</p>
   <h2>제2조 회원</h2>
@@ -17,5 +18,5 @@ import Doc from '../../components/Doc.astro';
   <h2>제5조 서비스 변경·중단</h2>
   <p>운영자는 필요에 따라 서비스 내용을 바꾸거나 중단할 수 있으며, 중요한 변경은 서비스 화면에 미리 알립니다.</p>
   <h2>제6조 문의</h2>
-  <p>[운영자 확인 필요: 문의 이메일 또는 전화]</p>
+  <p>이메일 {CONTACT.email} · 전화 {CONTACT.phone}</p>
 </Doc>
