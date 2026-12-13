@@ -5,7 +5,7 @@ export const isCurrent = (pathname: string, href: string): boolean => {
   return href === '' ? p === BASE : p.startsWith(BASE + href);
 };
 export const SITE_NAME = '아파트공감';
-export const GEUMRINOTE = 'https://rate.bankapt.co.kr/';
+export const GEUMRINOTE = 'https://www.geumrigonggam.co.kr/';
 
 export const MAIN_NAV = [
   { href: 'stories/', label: '이야기' },

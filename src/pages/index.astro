@@ -96,7 +96,7 @@ const pre = {
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 5000);
-      const r = await fetch('https://rate.bankapt.co.kr/feed/indicators.json', { signal: ctl.signal });
+      const r = await fetch('https://www.geumrigonggam.co.kr/feed/indicators.json', { signal: ctl.signal });
       clearTimeout(t);
       const d = parseIndicators(r.ok ? await r.json() : null);
       if (!d) return;

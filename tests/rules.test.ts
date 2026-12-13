@@ -98,7 +98,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(arr('profanity_allow')).toEqual([...PROFANITY_ALLOW]);
   });
   it('금리노트 계산기 카드 연결', () => {
-    expect(loanTopic('재건축 이주비 대출이 걱정이에요')?.href).toBe('https://rate.bankapt.co.kr/redev/?utm_source=gonggam&utm_medium=story_card');
+    expect(loanTopic('재건축 이주비 대출이 걱정이에요')?.href).toBe('https://www.geumrigonggam.co.kr/redev/?utm_source=gonggam&utm_medium=story_card');
     expect(loanTopic('중도금 대출 어떻게 하나요')?.href).toContain('/apply/');
     expect(loanTopic('대환하면 이자가 줄까요')?.href).toContain('/tools/refinance/');
     expect(loanTopic('전세 만기가 다가와요')?.href).toContain('/jeonse/');
@@ -106,7 +106,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(loanTopic('대출 이자 때문에')?.href).toContain('/tools/payment/');
     expect(loanTopic('엘리베이터 소음이 심해요')).toBeNull();
     for (const t of LOAN_TOPICS) expect(BANNED.filter((w) => t.label.includes(w))).toEqual([]);
-    expect(geumriLink('/', 'menu')).toBe('https://rate.bankapt.co.kr/?utm_source=gonggam&utm_medium=menu');
+    expect(geumriLink('/', 'menu')).toBe('https://www.geumrigonggam.co.kr/?utm_source=gonggam&utm_medium=menu');
   });
   it('금리노트용 공개 피드 형식', () => {
     const rows = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, title: `제목${i + 1}`, category: 'worry', status: 'gathering', empathy_count: i }));
@@ -118,7 +118,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(buildHotFeed([]).stories).toEqual([]);
   });
   it('금리노트 지표 읽기', () => {
-    const d = parseIndicators({ url: 'https://rate.bankapt.co.kr/rates/indicators/', items: [
+    const d = parseIndicators({ url: 'https://www.geumrigonggam.co.kr/rates/indicators/', items: [
       { id: 'base', name: '한국은행 기준금리', value: 3.25, change: 0.25, label: '11.26 결정' },
       { id: 'x', name: '이상한 값', value: 'NaN' },
       { id: 'bankbond5', name: '금융채 5년물', value: 3.932, change: -0.011 },
@@ -128,7 +128,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(fmtChange(0.25)).toBe('▲0.25');
     expect(fmtChange(-0.011)).toBe('▼0.01');
     expect(fmtChange(0)).toBe('변동 없음');
-    expect(parseIndicators({ url: 'https://evil.example/', items: [{ name: 'a', value: 1 }] })?.url).toBe('https://rate.bankapt.co.kr/rates/indicators/');
+    expect(parseIndicators({ url: 'https://evil.example/', items: [{ name: 'a', value: 1 }] })?.url).toBe('https://www.geumrigonggam.co.kr/rates/indicators/');
     expect(parseIndicators(null)).toBeNull();
     expect(parseIndicators({ items: [] })).toBeNull();
   });
@@ -203,6 +203,6 @@ describe('AI 검색 노출 (2026-12-13)', () => {
     const ld = JSON.parse(orgJsonLd());
     const org = ld['@graph'].find((x: { '@type': string }) => x['@type'] === 'Organization');
     expect(org.name).toBe('뱅크아파트공인중개사사무소');
-    expect(org.sameAs).toEqual(['https://rate.bankapt.co.kr/', 'https://blog.naver.com/bankapt77', 'https://pf.kakao.com/_xncxjNX']);
+    expect(org.sameAs).toEqual(['https://www.geumrigonggam.co.kr/', 'https://blog.naver.com/bankapt77', 'https://pf.kakao.com/_xncxjNX']);
   });
 });

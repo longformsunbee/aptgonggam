@@ -146,7 +146,7 @@ export function shareExcerpt(body: string, max = 90): string {
 
 /* ───────── 금리노트 연결(같은 운영자). 개인정보는 주고받지 않고 공개 값만 쓴다. ───────── */
 export const SITE_URL = 'https://gonggam.bankapt.co.kr';
-export const GEUMRI_URL = 'https://rate.bankapt.co.kr';
+export const GEUMRI_URL = 'https://www.geumrigonggam.co.kr';
 /** 금리노트로 가는 주소에 어디서 왔는지(utm) 붙이기 */
 export const geumriLink = (path: string, medium: string): string =>
   `${GEUMRI_URL}${path.startsWith('/') ? path : '/' + path}?utm_source=gonggam&utm_medium=${encodeURIComponent(medium)}`;
