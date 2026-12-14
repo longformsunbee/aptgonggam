@@ -8,4 +8,4 @@ Disallow: /login/
 Sitemap: https://gonggam.bankapt.co.kr/sitemap.xml
 Sitemap: https://gonggam.bankapt.co.kr/sitemap-stories.xml
 
-#DaumWebMasterTool:ab54835033187f11fcc3f16e8b13b491364f579fa3a050adee14fc291884b825:1A5u7eMXIdHic+ydal5Maw==
+#DaumWebMasterTool:c4441ebaadb52776738926bd9c94b650b7d7d945eb941cbf0faf0b923948fb05:h+rRsvmyQ8w7MS4gL3m1Cw==
