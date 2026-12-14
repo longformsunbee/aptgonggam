@@ -1,4 +1,4 @@
-// 운영 정보. 금리노트(src/lib/business.ts)와 같은 운영자. 바뀌면 두 곳을 함께 고친다.
+// 운영 정보. 금리공감(C:/work/geumrinote 저장소의 src/lib/business.ts)와 같은 운영자. 바뀌면 두 곳을 함께 고친다.
 export const BUSINESS = [
   { k: '운영', v: '뱅크아파트공인중개사사무소' },
   { k: '대표자', v: '장선영' },

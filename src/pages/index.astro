@@ -37,7 +37,7 @@ const pre = {
   <div class="wrap">
     <a class="rate-w" href={rateHref} data-rate>
       <span class="rate-h">
-        <span class="rate-logo"><span class="rate-mark" aria-hidden="true">%</span>금리노트</span>
+        <span class="rate-logo"><svg class="rate-mark" viewBox="0 0 48 44" aria-hidden="true"><path d="M26 12h10a10 10 0 0 1 10 10v6a10 10 0 0 1-4.6 8.4l.4 6.4-7.8-4.8H26a10 10 0 0 1-10-10v-6a10 10 0 0 1 10-10z" fill="#6EDCC0"/><path d="M12 2h12a10 10 0 0 1 10 10v8a10 10 0 0 1-10 10H13.6l-7.8 4.8.4-6.4A10 10 0 0 1 2 20v-8A10 10 0 0 1 12 2z" fill="#0E9470"/><circle cx="12.4" cy="10.6" r="3.2" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="23.6" cy="21.4" r="3.2" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M25.2 7.6 10.8 24.4" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg><span>금리<b>공감</b></span></span>
         <b class="rate-t">오늘의 대출 금리</b>
       </span>
       <span class="rate-items" data-rate-items><span class="rate-fallback">은행별 아파트 대출 금리를 한눈에 비교해 보세요</span></span>
@@ -88,7 +88,7 @@ const pre = {
   import { h } from '../lib/dom';
   import { parseIndicators, fmtRate, fmtChange } from '../lib/rules';
 
-  // 금리노트 공개 지표를 읽어 숫자를 보여 준다. 못 읽으면 링크 문구만 남는다.
+  // 금리공감 공개 지표를 읽어 숫자를 보여 준다. 못 읽으면 링크 문구만 남는다.
   (async () => {
     const box = document.querySelector<HTMLElement>('[data-rate-items]');
     const a = document.querySelector<HTMLAnchorElement>('[data-rate]');
@@ -153,8 +153,8 @@ const pre = {
   .cats span { font-size: .875rem; color: var(--sub); }
   @media (max-width: 760px) { .cats { grid-template-columns: 1fr 1fr; } }
   #ready-note { margin-top: 24px; }
-  /* 오늘의 대출 금리(금리노트) — 흐름 속 카드 한 장 */
-  /* 금리노트 위젯: 금리노트 디자인 토큰(민트·앰버)을 그대로 쓴다 */
+  /* 오늘의 대출 금리(금리공감) — 흐름 속 카드 한 장 */
+  /* 금리공감 위젯: 금리공감 디자인 토큰(민트·앰버)을 그대로 쓴다 */
   .rate-w {
     --gn-brand: light-dark(#0fa678, #3dd3a3); --gn-pri: light-dark(#087f5b, #3dd3a3);
     --gn-priInk: light-dark(#ffffff, #0b1a15); --gn-soft: light-dark(#eef9f4, #17302a);
@@ -169,7 +169,8 @@ const pre = {
   .rate-w:hover .rate-go { filter: brightness(1.08); }
   .rate-h { display: grid; gap: 4px; }
   .rate-logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 900; font-size: 1rem; color: var(--gn-ink); }
-  .rate-mark { width: 1.5rem; height: 1.5rem; border-radius: 7px; background: var(--gn-brand); color: var(--gn-priInk); display: grid; place-items: center; font-size: .8125rem; }
+  .rate-mark { width: 1.75rem; height: auto; flex-shrink: 0; }
+  .rate-logo b { color: #0e9470; font-weight: 900; }
   .rate-t { font-size: .8125rem; font-weight: 500; color: var(--gn-sub); }
   .rate-h { flex: 1; }
   /* 금리 개수에 맞춰 빈칸 없이 채운다: 3개 → 1열/3열, 4개 → 1열/2열/4열 */

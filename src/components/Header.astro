@@ -15,7 +15,7 @@ const cur = (href: string) => (isCurrent(path, href) ? 'page' : undefined);
     <nav class="main" aria-label="주 메뉴">
       <ul>
         {MAIN_NAV.map((i) => <li><a href={url(i.href)} aria-current={cur(i.href)}>{i.label}</a></li>)}
-        <li><a class="ext" href={geumriLink('/', 'menu')} title="같은 운영자의 금리노트로 이동">대출 금리 비교</a></li>
+        <li><a class="ext" href={geumriLink('/', 'menu')} title="같은 운영자의 금리공감으로 이동">대출 금리 비교</a></li>
       </ul>
     </nav>
     <div class="side">

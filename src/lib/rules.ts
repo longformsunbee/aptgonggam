@@ -144,14 +144,14 @@ export function shareExcerpt(body: string, max = 90): string {
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
 }
 
-/* ───────── 금리노트 연결(같은 운영자). 개인정보는 주고받지 않고 공개 값만 쓴다. ───────── */
+/* ───────── 금리공감 연결(같은 운영자). 개인정보는 주고받지 않고 공개 값만 쓴다. ───────── */
 export const SITE_URL = 'https://gonggam.bankapt.co.kr';
 export const GEUMRI_URL = 'https://www.geumrigonggam.co.kr';
-/** 금리노트로 가는 주소에 어디서 왔는지(utm) 붙이기 */
+/** 금리공감로 가는 주소에 어디서 왔는지(utm) 붙이기 */
 export const geumriLink = (path: string, medium: string): string =>
   `${GEUMRI_URL}${path.startsWith('/') ? path : '/' + path}?utm_source=gonggam&utm_medium=${encodeURIComponent(medium)}`;
 
-/** 이야기 제목·본문에 대출 관련 말이 있으면 금리노트 계산기 카드 1장(앞쪽 규칙이 우선) */
+/** 이야기 제목·본문에 대출 관련 말이 있으면 금리공감 계산기 카드 1장(앞쪽 규칙이 우선) */
 export const LOAN_TOPICS = [
   { re: /재건축|재개발|이주비/, path: '/redev/', label: '재건축·재개발 이주비 대출, 내 조건으로 계산해 보기' },
   { re: /중도금|청약|분양/, path: '/apply/', label: '중도금·분양 대출, 내 조건으로 계산해 보기' },
@@ -165,7 +165,7 @@ export function loanTopic(text: string): { href: string; label: string } | null 
   return t ? { href: geumriLink(t.path, 'story_card'), label: t.label } : null;
 }
 
-/** 금리노트 첫 화면 카드가 읽는 공개 피드(/feed/hot.json). 숨김 아닌 이야기만, 공감 많은 순 6개. */
+/** 금리공감 첫 화면 카드가 읽는 공개 피드(/feed/hot.json). 숨김 아닌 이야기만, 공감 많은 순 6개. */
 export type HotRow = { id: number; title: string; category: string; status: string; empathy_count: number };
 export function buildHotFeed(rows: HotRow[], now: Date = new Date()) {
   return {
@@ -184,7 +184,7 @@ export function buildHotFeed(rows: HotRow[], now: Date = new Date()) {
   };
 }
 
-/** 금리노트 공개 지표(feed/indicators.json) 검사. 이상하면 null → 숫자 없이 링크만 보여 준다. */
+/** 금리공감 공개 지표(feed/indicators.json) 검사. 이상하면 null → 숫자 없이 링크만 보여 준다. */
 export type Indicator = { id: string; name: string; value: number; change: number; label: string };
 export function parseIndicators(j: unknown): { url: string; items: Indicator[] } | null {
   if (!j || typeof j !== 'object') return null;

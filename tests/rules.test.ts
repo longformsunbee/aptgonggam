@@ -97,7 +97,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(arr('profanity_words')).toEqual([...PROFANITY]);
     expect(arr('profanity_allow')).toEqual([...PROFANITY_ALLOW]);
   });
-  it('금리노트 계산기 카드 연결', () => {
+  it('금리공감 계산기 카드 연결', () => {
     expect(loanTopic('재건축 이주비 대출이 걱정이에요')?.href).toBe('https://www.geumrigonggam.co.kr/redev/?utm_source=gonggam&utm_medium=story_card');
     expect(loanTopic('중도금 대출 어떻게 하나요')?.href).toContain('/apply/');
     expect(loanTopic('대환하면 이자가 줄까요')?.href).toContain('/tools/refinance/');
@@ -108,7 +108,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     for (const t of LOAN_TOPICS) expect(BANNED.filter((w) => t.label.includes(w))).toEqual([]);
     expect(geumriLink('/', 'menu')).toBe('https://www.geumrigonggam.co.kr/?utm_source=gonggam&utm_medium=menu');
   });
-  it('금리노트용 공개 피드 형식', () => {
+  it('금리공감용 공개 피드 형식', () => {
     const rows = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, title: `제목${i + 1}`, category: 'worry', status: 'gathering', empathy_count: i }));
     const f = buildHotFeed(rows, new Date('2026-12-12T00:00:00Z'));
     expect(f.updatedAt).toBe('2026-12-12T00:00:00.000Z');
@@ -117,7 +117,7 @@ describe('DB 규칙과 화면 규칙이 같다', () => {
     expect(Object.keys(f.stories[0]).sort()).toEqual(['category', 'empathy', 'id', 'status', 'title', 'url']);
     expect(buildHotFeed([]).stories).toEqual([]);
   });
-  it('금리노트 지표 읽기', () => {
+  it('금리공감 지표 읽기', () => {
     const d = parseIndicators({ url: 'https://www.geumrigonggam.co.kr/rates/indicators/', items: [
       { id: 'base', name: '한국은행 기준금리', value: 3.25, change: 0.25, label: '11.26 결정' },
       { id: 'x', name: '이상한 값', value: 'NaN' },
@@ -199,7 +199,7 @@ describe('AI 검색 노출 (2026-12-13)', () => {
     expect(pageSitemap([])).toContain('<loc>https://gonggam.bankapt.co.kr/stories/</loc></url>');
     expect(SITE_PAGES.every((p) => p.updated === null || /^\d{4}-\d{2}-\d{2}$/.test(p.updated))).toBe(true);
   });
-  it('기관 구조화 데이터는 JSON 이고 금리노트로 이어진다', () => {
+  it('기관 구조화 데이터는 JSON 이고 금리공감로 이어진다', () => {
     const ld = JSON.parse(orgJsonLd());
     const org = ld['@graph'].find((x: { '@type': string }) => x['@type'] === 'Organization');
     expect(org.name).toBe('뱅크아파트공인중개사사무소');

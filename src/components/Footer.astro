@@ -6,7 +6,7 @@ import { BUSINESS } from '../lib/business';
   <div class="wrap grid">
     <b class="brand">아파트공감</b>
     <p>아파트공감은 입주민이 직접 쓴 이야기를 모으는 커뮤니티입니다. 글과 댓글은 작성자의 의견이며, 전문가 답변도 일반적인 안내입니다. 구체적인 법률·세무·시공 판단은 해당 전문가와 직접 상담해 주세요.</p>
-    <p class="family">같은 운영자의 서비스: <a href={GEUMRINOTE}>금리노트 — 아파트 대출 금리 비교</a></p>
+    <p class="family">같은 운영자의 서비스: <a href={GEUMRINOTE}>금리공감 — 아파트 대출 금리 비교</a></p>
     <dl class="biz">
       {BUSINESS.map((b) => <div><dt>{b.k}</dt><dd class:list={{ num: 'num' in b }}>{b.v}</dd></div>)}
     </dl>
